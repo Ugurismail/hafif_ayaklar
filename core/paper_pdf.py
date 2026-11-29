@@ -1,6 +1,7 @@
 """PDF projection of our generated Word document, not a general DOCX converter."""
 
 import gc
+import logging
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -8,6 +9,7 @@ from urllib.parse import urlsplit
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 import zipfile
 
@@ -24,6 +26,16 @@ FONT_FILES = ('EBGaramond-Variable.ttf', 'EBGaramond-Italic-Variable.ttf', 'Deja
 NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
 MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 PDF_TIMEOUT_SECONDS = 60
+logger = logging.getLogger(__name__)
+
+
+def _worker_diagnostics(stderr):
+    """Keep native tracebacks in private logs, not in the download response."""
+    if not stderr:
+        return '(no stderr)'
+    if isinstance(stderr, bytes):
+        stderr = stderr.decode('utf-8', errors='replace')
+    return ''.join(c for c in stderr[-8192:] if c in '\n\t' or ord(c) >= 32)
 
 
 class PDFExportError(Exception):
@@ -243,7 +255,10 @@ def _render_pdf(document_bytes):
     from weasyprint.urls import URLFetcher, URLFetcherResponse
     from weasyprint.text.fonts import FontConfiguration
 
+    started = time.monotonic()
     projection = _WordProjection(document_bytes)
+    logger.info('PDF projection loaded; paragraphs=%s; notes=%s; elapsed=%.2fs',
+                len(projection.document.paragraphs), len(projection.notes), time.monotonic() - started)
     for filename in FONT_FILES:
         projection.assets[ASSET_ROOT + filename] = ((ROOT / 'static/fonts' / filename).read_bytes(), 'font/ttf')
     class DocumentAssets(URLFetcher):
@@ -255,10 +270,13 @@ def _render_pdf(document_bytes):
     font_config = FontConfiguration()
     css = CSS(string=(ROOT / 'static/css/paper_pdf.css').read_text(encoding='utf-8'),
               url_fetcher=fetcher, font_config=font_config)
-    for _ in range(5):
+    for attempt in range(5):
+        logger.info('PDF layout pass %s started; elapsed=%.2fs', attempt + 1, time.monotonic() - started)
         document = HTML(string=projection.html(), url_fetcher=fetcher).render(
             stylesheets=[css], font_config=font_config,
         )
+        logger.info('PDF layout pass %s finished; pages=%s; elapsed=%.2fs',
+                    attempt + 1, len(document.pages), time.monotonic() - started)
         marks = {}
         for page in document.pages:
             note_ids = sorted(int(name.removeprefix('note-call-')) for name in page.anchors if name.startswith('note-call-'))
@@ -266,10 +284,12 @@ def _render_pdf(document_bytes):
                 marks[str(note_id)] = ('*', '†', '‡', '§', '‖', '¶')[index % 6] * (index // 6 + 1)
         if marks == projection.note_marks:
             pdf = document.write_pdf()
+            logger.info('PDF written; bytes=%s; elapsed=%.2fs', len(pdf), time.monotonic() - started)
             # Drop layout trees before the independent text verification pass.
             del document
             gc.collect()
             _verify_note_text(pdf, projection.notes.values())
+            logger.info('PDF note verification finished; elapsed=%.2fs', time.monotonic() - started)
             return pdf
         projection.note_marks = marks
         # Do not keep both full layouts alive while recalculating note marks.
@@ -301,8 +321,15 @@ def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
             check=True,
         )
     except subprocess.TimeoutExpired as exc:
+        logger.error('PDF renderer timed out after %ss; input_bytes=%s; stderr:\n%s',
+                     timeout, len(document_bytes), _worker_diagnostics(exc.stderr))
         raise PDFExportError('PDF oluşturma süresi aşıldı. Daha az entry seçerek tekrar deneyin.') from exc
-    except (subprocess.CalledProcessError, OSError) as exc:
+    except subprocess.CalledProcessError as exc:
+        logger.error('PDF renderer failed; exit_code=%s; input_bytes=%s; stderr:\n%s',
+                     exc.returncode, len(document_bytes), _worker_diagnostics(exc.stderr))
+        raise PDFExportError('PDF oluşturulamadı. Word biçimini kullanabilir veya daha sonra tekrar deneyebilirsiniz.') from exc
+    except OSError as exc:
+        logger.exception('PDF renderer could not start: %s', interpreter)
         raise PDFExportError('PDF oluşturulamadı. Word biçimini kullanabilir veya daha sonra tekrar deneyebilirsiniz.') from exc
     if not result.stdout.startswith(b'%PDF-'):
         raise PDFExportError('PDF çıktısı doğrulanamadı. Word biçimini kullanabilirsiniz.')
@@ -310,6 +337,8 @@ def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
 
 
 if __name__ == '__main__':
+    logger.setLevel(logging.INFO)
+    logger.addHandler(logging.StreamHandler(sys.stderr))
     timeout = int(sys.argv[1]) if len(sys.argv) > 1 else PDF_TIMEOUT_SECONDS
     if sys.platform.startswith('linux'):
         import resource
