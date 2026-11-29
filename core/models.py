@@ -18,6 +18,25 @@ from .validators import validate_image_file
 
 
 
+class PDFExportJob(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requested_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pdf_exports')
+    target_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    answer_ids = models.JSONField(default=list)
+    root_question_id = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=12, default='queued', db_index=True,
+                             choices=[('queued', 'Sırada'), ('running', 'Hazırlanıyor'),
+                                      ('ready', 'Hazır'), ('failed', 'Başarısız')])
+    stage = models.CharField(max_length=12, default='queued')
+    error = models.CharField(max_length=500, blank=True)
+    filename = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+
 class Invitation(models.Model):
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     sender = models.ForeignKey(

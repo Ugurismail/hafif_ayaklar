@@ -6,7 +6,8 @@ const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../../static/js/entry_download.js'), 'utf8');
 function downloader(fetch) {
-  const context = {window: {}, fetch};
+  const context = {window: {}, fetch, DOMException, clearTimeout,
+    setTimeout: callback => setTimeout(callback, 0)};
   vm.runInNewContext(source, context);
   return context.window.requestEntryDownload;
 }
@@ -90,5 +91,61 @@ test('abort and network errors reach the controller without automatic retries', 
     const request = downloader(async () => { requests++; throw error; });
     await assert.rejects(request({format: 'pdf'}), actual => actual === error);
     assert.equal(requests, 1);
+  }
+});
+
+const statusUrl = '/exports/pdf/12345678-abcd-4321-abcd-123456789abc/';
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: {'Content-Type': 'application/json'},
+});
+
+test('background PDF polls progress and only downloads the completed private attachment', async () => {
+  const body = new FormData();
+  const stages = [
+    json({status_url: statusUrl}, 202),
+    json({status: 'queued', message: 'Sırada'}),
+    json({status: 'running', message: 'Hazırlanıyor'}),
+    json({status: 'ready', message: 'Hazır', download_url: statusUrl + 'file/'}),
+    attachment(),
+  ];
+  const calls = [];
+  const progress = [];
+  const request = downloader(async (url, options) => {
+    calls.push(url);
+    assert.equal(options.credentials, 'same-origin');
+    assert.equal(options.cache, 'no-store');
+    return stages.shift();
+  });
+  const result = await request({url: '/download/', format: 'pdf', body, onProgress: message => progress.push(message)});
+  assert.equal(body.get('background'), '1');
+  assert.deepEqual(calls, ['/download/', statusUrl, statusUrl, statusUrl, statusUrl + 'file/']);
+  assert.deepEqual(progress, ['Sırada', 'Hazırlanıyor', 'Hazır']);
+  assert.equal(await result.blob.text(), 'file');
+});
+
+test('failed background job surfaces the server error and never requests a file', async () => {
+  const responses = [json({status_url: statusUrl}, 202), json({status: 'failed', message: 'Hazırlama kesildi.'})];
+  await assert.rejects(downloader(async () => responses.shift())({format: 'pdf'}), /Hazırlama kesildi/);
+  assert.equal(responses.length, 0);
+});
+
+test('cancelling while queued stops polling immediately', async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const request = downloader(async () => ++calls === 1
+    ? json({status_url: statusUrl}, 202) : json({status: 'queued', message: 'Sırada'}));
+  await assert.rejects(request({format: 'pdf', signal: controller.signal,
+    onProgress: () => controller.abort()}), error => error.name === 'AbortError');
+  assert.equal(calls, 2);
+});
+
+test('expired sessions during polling cannot become downloads', async () => {
+  const responses = [json({status_url: statusUrl}, 202), new Response('', {status: 403})];
+  await assert.rejects(downloader(async () => responses.shift())({format: 'pdf'}), /Oturumunuzu/);
+});
+
+test('job responses cannot redirect file requests to an external site', async () => {
+  for (const url of ['https://example.com/file', '//example.com/file', '/private/other/']) {
+    await assert.rejects(downloader(async () => json({status_url: url}, 202))({format: 'pdf'}), /adresi doğrulanamadı/);
   }
 });

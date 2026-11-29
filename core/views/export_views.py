@@ -11,6 +11,7 @@ from django.db.models import Count
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.http import content_disposition_header
 
 from ..answer_git import attach_answer_revision_metadata
@@ -382,6 +383,18 @@ def _download_document(request, username, output_format):
         root_question_id = int(root_question_id) if root_question_id else None
     except (TypeError, ValueError):
         root_question_id = None
+
+    if output_format == 'pdf' and request.method == 'POST' and request.POST.get('background') == '1':
+        from ..pdf_jobs import PDFQueueError, enqueue_pdf
+        try:
+            answer_ids = [answer.pk for answer in user_answers]
+            job = enqueue_pdf(request.user, target_user, answer_ids, root_question_id)
+        except PDFQueueError as exc:
+            response = HttpResponse(str(exc), status=503, content_type='text/plain; charset=utf-8')
+        else:
+            response = JsonResponse({'status_url': reverse('pdf_export_status', args=[job.pk])}, status=202)
+        response['Cache-Control'] = 'private, no-store'
+        return response
 
     document_bytes = build_paper_docx(user_answers, target_user, root_question_id=root_question_id)
     content_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'

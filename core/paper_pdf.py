@@ -289,15 +289,15 @@ def _verify_note_text(pdf, notes):
         raise PDFExportError('Uzun dipnotlar PDF sayfasına yerleştirilemedi. Word biçimini kullanabilirsiniz.')
 
 
-def paper_docx_to_pdf(document_bytes):
+def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
     if len(document_bytes) > MAX_DOCUMENT_BYTES:
         raise PDFExportError('PDF için daha az entry seçerek tekrar deneyin.')
     # Isolate native font/layout failures and stop pathological pagination.
     interpreter = Path(sys.prefix) / 'bin/python'
     try:
         result = subprocess.run(
-            [str(interpreter) if interpreter.is_file() else sys.executable, '-m', 'core.paper_pdf'], cwd=ROOT,
-            input=document_bytes, capture_output=True, timeout=PDF_TIMEOUT_SECONDS,
+            [str(interpreter) if interpreter.is_file() else sys.executable, '-m', 'core.paper_pdf', str(timeout)], cwd=ROOT,
+            input=document_bytes, capture_output=True, timeout=timeout,
             check=True,
         )
     except subprocess.TimeoutExpired as exc:
@@ -310,10 +310,11 @@ def paper_docx_to_pdf(document_bytes):
 
 
 if __name__ == '__main__':
+    timeout = int(sys.argv[1]) if len(sys.argv) > 1 else PDF_TIMEOUT_SECONDS
     if sys.platform.startswith('linux'):
         import resource
         resource.setrlimit(resource.RLIMIT_AS, (1024 ** 3, 1024 ** 3))
-        resource.setrlimit(resource.RLIMIT_CPU, (PDF_TIMEOUT_SECONDS, PDF_TIMEOUT_SECONDS))
+        resource.setrlimit(resource.RLIMIT_CPU, (timeout, timeout))
     data = sys.stdin.buffer.read(MAX_DOCUMENT_BYTES + 1)
     if len(data) > MAX_DOCUMENT_BYTES:
         raise SystemExit('Document exceeds PDF size budget')

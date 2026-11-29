@@ -1,5 +1,77 @@
 # Download Progress and PDF Follow-Up
 
+## 2026-11-29: Persistent PDF preparation
+
+The production 60-second timeout was reported again after c19f375. Large PDF
+downloads from the profile now enqueue a `PDFExportJob` and return HTTP 202.
+The browser polls owner-only status and downloads the completed attachment.
+DOCX construction and native PDF rendering both happen outside WSGI, in a
+separate `process_pdf_exports` management command. Legacy synchronous callers
+retain the 60-second budget; the background job has a 15-minute total budget.
+
+Run exactly one supervisor per site. It holds a filesystem lock, advertises
+availability via a private heartbeat, runs one bounded process group at a time,
+and reports interrupted jobs after restart. No subprocess is detached from a
+web request. The selected IDs and their order are saved; deleted/unavailable
+entries fail explicitly instead of producing a partial book. Duplicate active
+requests reuse the same job. The queue accepts one active job per requesting
+account, up to 100 active jobs overall. Source content is read when processing
+starts, so this is not an immutable snapshot of text at click time.
+
+Job status and download require the requesting account, including renewed
+authorization for exports requested by administrators on behalf of another
+account. PDF files are mode 0600 in `private_exports/` (directory mode 0700),
+outside media/static storage. Never create a public URL mapping for this
+directory. Jobs and files expire after 24 hours; the supervisor cleans expired
+and orphaned files. Stopping the browser wait does not cancel server work.
+
+### PythonAnywhere deployment
+
+Use the same virtualenv and database configuration as the Web app:
+
+```bash
+cd ~/hafifAyaklar
+git pull --ff-only origin main
+source venv/bin/activate
+python manage.py migrate
+python manage.py collectstatic --noinput
+python manage.py check
+which python
+```
+
+In **Tasks -> Always-on tasks**, add the following, substituting the executable
+printed by `which python` if the Web app uses another environment:
+
+```bash
+/home/uia1/hafifAyaklar/venv/bin/python -u /home/uia1/hafifAyaklar/manage.py process_pdf_exports
+```
+
+Wait for **Running** and `PDF worker ready.` in its log, then Web -> Reload and
+refresh the profile page. Future worker-code updates also need a task restart.
+Always-on tasks require a plan that supports them; an ordinary console is not
+a reliable permanent replacement. Do not increase a web-request timeout or
+launch the supervisor inside WSGI. PythonAnywhere documents this distinction:
+https://help.pythonanywhere.com/pages/AsyncInWebApps/
+https://help.pythonanywhere.com/pages/AlwaysOnTasks/
+
+### Verification and production boundary
+
+- 50 targeted Python tests and 13 JavaScript tests cover exports, selection,
+  queueing, process time limits, restart recovery, expiry, private download,
+  revoked permissions, polling and cancellation.
+- A separate SQLite database with an actual supervisor/child renderer processed
+  37 synthetic entries containing 298,368 body words and 296 footnotes. Enqueue
+  returned in 0.094 seconds; preparation took 26 seconds; the next ready poll
+  arrived at 30 seconds. All 37 start/end markers, all 296 note markers and the
+  repeated source-word counts were verified in the 561-page PDF. This is a
+  local measurement, not a PythonAnywhere performance promise.
+- Native PDF rendering still has the 32 MiB DOCX input and Linux 1 GiB
+  address-space limits. This does not promise unlimited document sizes.
+- The user's exact production selection has not been reproduced locally.
+  Production success remains to be verified after the supervisor is running.
+
+## Historical synchronous implementation
+
 Date: 2026-09-14. Branch: codex/davet-guvenligi, following a8b712d.
 Local implementation; not pushed or deployed.
 

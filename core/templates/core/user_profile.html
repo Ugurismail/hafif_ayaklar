@@ -1192,7 +1192,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <script src="{% static 'js/vote_save.js' %}"></script>
 <script src="{% static 'js/reference_usage_modal.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script src="{% static 'js/invitation_copy.js' %}?v={{ STATIC_ASSET_VERSION }}-copy2" defer></script>
-<script src="{% static 'js/entry_download.js' %}?v={{ STATIC_ASSET_VERSION }}-download1"></script>
+<script src="{% static 'js/entry_download.js' %}?v={{ STATIC_ASSET_VERSION }}-download2"></script>
 
 <script>
   // 1. Ortak debounce fonksiyonu (çalışma sıklığını azaltmak için)
@@ -2845,6 +2845,7 @@ function debounce(func, delay) {
     try {
       const {blob, filename} = await window.requestEntryDownload({
         url: downloadUrl, format, body, signal: downloadController.signal,
+        onProgress: message => showDownloadStatus(message),
       });
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');

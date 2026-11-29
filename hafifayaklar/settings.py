@@ -24,7 +24,11 @@ else:
 
 # Static asset cache-busting version (keep stable so browser caching works).
 # Bump this (or set env var) when you deploy new static files.
-STATIC_ASSET_VERSION = os.environ.get('STATIC_ASSET_VERSION', '10')
+STATIC_ASSET_VERSION = os.environ.get('STATIC_ASSET_VERSION', '11')
+
+# Private PDF queue: never expose this directory via MEDIA_URL or static mappings.
+PDF_EXPORT_ROOT = BASE_DIR / 'private_exports'
+PDF_EXPORT_JOB_TIMEOUT = 900
 GOOGLE_ANALYTICS_ID = os.environ.get('GOOGLE_ANALYTICS_ID', 'G-7JSG99BCHT').strip()
 
 # Hardcoded ALLOWED_HOSTS to ensure all domains are always included

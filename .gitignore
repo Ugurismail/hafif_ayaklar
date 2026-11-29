@@ -7,6 +7,7 @@ __pycache__/
 .DS_Store
 staticfiles/
 media/
+private_exports/
 db.sqlite3
 *.sqlite3
 

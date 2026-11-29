@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 from .views.reference_history_views import reference_history, record_reference_usage
+from .views.pdf_job_views import pdf_export_status, pdf_export_file
 from django.contrib.auth import views as auth_views
 from django.conf import settings
 from .views.answer_page_views import add_answer, delete_answer, edit_answer, entry_permalink, expanded_answer_content, single_answer
@@ -40,6 +41,8 @@ from .views.vote_save_views import get_saved_items, pin_entry, save_item, unpin_
 from .views.retired_views import retired_feature
 
 urlpatterns = [
+    path('exports/pdf/<uuid:job_id>/', pdf_export_status, name='pdf_export_status'),
+    path('exports/pdf/<uuid:job_id>/file/', pdf_export_file, name='pdf_export_file'),
     path('kaynak-gecmisim/', reference_history, name='reference_history'),
     path('kaynak-gecmisim/ekle/', record_reference_usage, name='record_reference_usage'),
     path('entry/<int:answer_id>/', entry_permalink, name='entry_permalink'),
