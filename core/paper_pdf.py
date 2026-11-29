@@ -1,5 +1,6 @@
 """PDF projection of our generated Word document, not a general DOCX converter."""
 
+import gc
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -14,6 +15,8 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from lxml import etree
+
+from .pdf_layout import split_inline_html
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSET_ROOT = 'https://paper.invalid/'
@@ -221,7 +224,15 @@ class _WordProjection:
                 hanging = _inherited(paragraph, 'paragraph_format', 'first_line_indent')
                 if left is not None and hanging is not None:
                     css += f';padding-left:{max(0, left.pt + hanging.pt):g}pt'
-            pieces.append(f'<{tag} class="{class_name}" style="{css}" {" ".join(attributes)}>{content}</{tag}>')
+            fragments = split_inline_html(content) if class_name in {'body', 'quote'} and not heading else [content]
+            for index, fragment in enumerate(fragments):
+                fragment_css = css
+                if index:
+                    fragment_css += ';text-indent:0;margin-top:0'
+                if index < len(fragments) - 1:
+                    fragment_css += ';margin-bottom:0'
+                fragment_attributes = attributes if not index else []
+                pieces.append(f'<{tag} class="{class_name}" style="{fragment_css}" {" ".join(fragment_attributes)}>{fragment}</{tag}>')
         title = escape(self.document.core_properties.title or 'Entryler')
         author = escape(self.document.core_properties.author or '', quote=True)
         return f'<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>{title}</title><meta name="author" content="{author}"></head><body>{"".join(pieces)}</body></html>'
@@ -255,9 +266,15 @@ def _render_pdf(document_bytes):
                 marks[str(note_id)] = ('*', '†', '‡', '§', '‖', '¶')[index % 6] * (index // 6 + 1)
         if marks == projection.note_marks:
             pdf = document.write_pdf()
+            # Drop layout trees before the independent text verification pass.
+            del document
+            gc.collect()
             _verify_note_text(pdf, projection.notes.values())
             return pdf
         projection.note_marks = marks
+        # Do not keep both full layouts alive while recalculating note marks.
+        del document
+        gc.collect()
     raise PDFExportError('PDF dipnot yerleşimi tamamlanamadı. Word biçimini kullanabilirsiniz.')
 
 

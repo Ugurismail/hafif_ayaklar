@@ -332,8 +332,10 @@ def _make_footnotes_part(notes):
     return root
 
 
-def _replace_footnote_marker(document_root, marker, note_id):
-    for text_element in document_root.xpath(".//w:t", namespaces=NS):
+def _replace_footnote_marker(document_root, marker, note_id, text_elements=None):
+    if text_elements is None:
+        text_elements = document_root.xpath(".//w:t", namespaces=NS)
+    for text_element in text_elements:
         if marker not in (text_element.text or ""):
             continue
 
@@ -365,11 +367,17 @@ def _patch_footnotes(docx_bytes, notes):
     output_buffer = BytesIO()
     with zipfile.ZipFile(input_buffer, "r") as source:
         document_root = etree.fromstring(source.read("word/document.xml"))
+        # Index once instead of scanning the entire document for every note.
+        note_elements = {}
+        for element in document_root.iter(_word_tag("t")):
+            for match in re.finditer(r"\[\[PAPER_FOOTNOTE_\d+\]\]", element.text or ""):
+                note_elements.setdefault(match.group(0), []).append(element)
         for note in notes:
             if not _replace_footnote_marker(
                 document_root,
                 note["marker"],
                 note["id"],
+                text_elements=note_elements.get(note["marker"], []),
             ):
                 raise ValueError(f"Dipnot işareti belgede bulunamadı: {note['marker']}")
 
