@@ -26,6 +26,8 @@ FONT_FILES = ('EBGaramond-Variable.ttf', 'EBGaramond-Italic-Variable.ttf', 'Deja
 NS = {'w': 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'}
 MAX_DOCUMENT_BYTES = 32 * 1024 * 1024
 PDF_TIMEOUT_SECONDS = 60
+# Bound the layout cost of a single note before trying page-bottom placement.
+MAX_FOOTNOTE_CHARACTERS = 8000
 logger = logging.getLogger(__name__)
 
 
@@ -40,6 +42,13 @@ def _worker_diagnostics(stderr):
 
 class PDFExportError(Exception):
     pass
+
+
+def _normalize_note_text(text):
+    # Discretionary hyphens, zero-width spaces and bidi controls have no glyph
+    # in extracted PDF text. Ignore them for comparison, not in the document.
+    return ''.join(c for c in unicodedata.normalize('NFKC', text)
+                   if not c.isspace() and unicodedata.category(c) != 'Cf')
 
 
 def _safe_link(url):
@@ -117,6 +126,13 @@ class _WordProjection:
                     if int(note.get(qn('w:id'))) > 0:
                         self.notes[note.get(qn('w:id'))] = ''.join(note.itertext()).strip()
         self.note_marks = {note_id: '*' for note_id in self.notes}
+        self.endnote_ids = {note_id for note_id, text in self.notes.items()
+                            if len(text) > MAX_FOOTNOTE_CHARACTERS}
+
+    def move_notes_to_end(self, note_ids):
+        self.endnote_ids.update(note_ids)
+        self.note_marks = {key: value for key, value in self.note_marks.items()
+                           if key not in self.endnote_ids}
 
     def paragraph_css(self, paragraph):
         properties = paragraph._p.pPr
@@ -165,7 +181,10 @@ class _WordProjection:
                 note_id = child.get(qn('w:id'))
                 text = self.notes.get(note_id, '')
                 mark = self.note_marks.get(note_id, '*')
-                pieces.append(f'<span id="note-call-{note_id}"><span class="footnote" data-note-mark="{escape(mark, quote=True)}">{escape(text)}</span></span>')
+                if note_id in self.endnote_ids:
+                    pieces.append(f'<sup id="note-call-{note_id}" class="endnote-call"><a href="#note-body-{note_id}">[{note_id}]</a></sup>')
+                else:
+                    pieces.append(f'<span id="note-call-{note_id}"><span class="footnote" data-note-id="{note_id}" data-note-mark="{escape(mark, quote=True)}">{escape(text)}</span></span>')
         text = ''.join(pieces)
         properties = run.find(qn('w:rPr'))
         if properties is None:
@@ -245,6 +264,18 @@ class _WordProjection:
                     fragment_css += ';margin-bottom:0'
                 fragment_attributes = attributes if not index else []
                 pieces.append(f'<{tag} class="{class_name}" style="{fragment_css}" {" ".join(fragment_attributes)}>{fragment}</{tag}>')
+        if self.endnote_ids:
+            pieces.append('<section class="endnotes"><h1>Notlar</h1>')
+            for note_id, text in self.notes.items():
+                if note_id not in self.endnote_ids:
+                    continue
+                fragments = split_inline_html(escape(text))
+                for index, fragment in enumerate(fragments):
+                    anchor = f'id="note-body-{note_id}"' if not index else ''
+                    label = f'<a class="note-backlink" href="#note-call-{note_id}">[{note_id}]</a> ' if not index else ''
+                    spacing = 'margin-bottom:0' if index < len(fragments) - 1 else ''
+                    pieces.append(f'<p class="endnote" data-note-id="{note_id}" {anchor} style="{spacing}">{label}{fragment}</p>')
+            pieces.append('</section>')
         title = escape(self.document.core_properties.title or 'Entryler')
         author = escape(self.document.core_properties.author or '', quote=True)
         return f'<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>{title}</title><meta name="author" content="{author}"></head><body>{"".join(pieces)}</body></html>'
@@ -270,16 +301,28 @@ def _render_pdf(document_bytes):
     font_config = FontConfiguration()
     css = CSS(string=(ROOT / 'static/css/paper_pdf.css').read_text(encoding='utf-8'),
               url_fetcher=fetcher, font_config=font_config)
-    for attempt in range(5):
+    projection.move_notes_to_end(projection.endnote_ids)
+    for attempt in range(8):
         logger.info('PDF layout pass %s started; elapsed=%.2fs', attempt + 1, time.monotonic() - started)
         document = HTML(string=projection.html(), url_fetcher=fetcher).render(
             stylesheets=[css], font_config=font_config,
         )
         logger.info('PDF layout pass %s finished; pages=%s; elapsed=%.2fs',
                     attempt + 1, len(document.pages), time.monotonic() - started)
+        misplaced = _unplaced_note_ids(document, projection.notes)
+        if misplaced:
+            recoverable = misplaced - projection.endnote_ids
+            if not recoverable:
+                raise PDFExportError('PDF notlarının sayfa yerleşimi doğrulanamadı. Word biçimini kullanabilirsiniz.')
+            logger.info('Moving %s unplaced notes to the notes section', len(recoverable))
+            projection.move_notes_to_end(recoverable)
+            del document
+            gc.collect()
+            continue
         marks = {}
         for page in document.pages:
-            note_ids = sorted(int(name.removeprefix('note-call-')) for name in page.anchors if name.startswith('note-call-'))
+            note_ids = sorted(int(name.removeprefix('note-call-')) for name in page.anchors
+                              if name.startswith('note-call-') and name.removeprefix('note-call-') not in projection.endnote_ids)
             for index, note_id in enumerate(note_ids):
                 marks[str(note_id)] = ('*', '†', '‡', '§', '‖', '¶')[index % 6] * (index // 6 + 1)
         if marks == projection.note_marks:
@@ -288,7 +331,15 @@ def _render_pdf(document_bytes):
             # Drop layout trees before the independent text verification pass.
             del document
             gc.collect()
-            _verify_note_text(pdf, projection.notes.values())
+            missing = _missing_note_ids(pdf, projection.notes)
+            if missing:
+                recoverable = missing - projection.endnote_ids
+                logger.warning('PDF note text mismatch; notes=%s; lengths=%s',
+                               sorted(missing), [len(projection.notes[key]) for key in sorted(missing)])
+                if not recoverable:
+                    raise PDFExportError('PDF notlarının tam metni doğrulanamadı. Word biçimini kullanabilirsiniz.')
+                projection.move_notes_to_end(recoverable)
+                continue
             logger.info('PDF note verification finished; elapsed=%.2fs', time.monotonic() - started)
             return pdf
         projection.note_marks = marks
@@ -298,15 +349,50 @@ def _render_pdf(document_bytes):
     raise PDFExportError('PDF dipnot yerleşimi tamamlanamadı. Word biçimini kullanabilirsiniz.')
 
 
-def _verify_note_text(pdf, notes):
+def _unplaced_note_ids(document, notes):
+    """Check actual text bounds: PDF extraction also includes off-page text.
+
+    WeasyPrint is pinned; keep its layout-tree access in this single adapter.
+    Only generated note text is inspected, not body paragraphs or page numbers.
+    """
+    expected = {key for key, text in notes.items() if _normalize_note_text(text)}
+    if not expected:
+        return set()
+    rendered = {key: [] for key in expected}
+    misplaced = set()
+    for page in document.pages:
+        root = page._page_box
+        left, top = root.content_box_x(), root.content_box_y()
+        right, bottom = left + root.width, top + root.height
+        for box in root.descendants():
+            if not getattr(box, 'text', '') or box.element is None or '::' in (box.element_tag or ''):
+                continue
+            note_id = box.element.get('data-note-id')
+            if note_id not in expected:
+                continue
+            rendered[note_id].append(box.text)
+            # Garamond's ink box slightly exceeds the CSS line height at the
+            # bottom margin. Allow this normal font-metric overhang (3 CSS px).
+            if (box.position_x < left - 3 or box.position_y < top - 3 or
+                    box.position_x + box.width > right + 3 or box.position_y + box.height > bottom + 3):
+                misplaced.add(note_id)
+    missing = {key for key in expected
+               if _normalize_note_text(notes[key]) not in _normalize_note_text(''.join(rendered[key]))}
+    return misplaced | missing
+
+
+def _missing_note_ids(pdf, notes):
     if not notes:
-        return
+        return set()
     from pypdf import PdfReader
-    def normalize(text):
-        return ''.join(unicodedata.normalize('NFKC', text).split())
-    text = normalize('\n'.join(page.extract_text() for page in PdfReader(BytesIO(pdf)).pages))
-    if any(normalize(note) not in text for note in notes):
-        raise PDFExportError('Uzun dipnotlar PDF sayfasına yerleştirilemedi. Word biçimini kullanabilirsiniz.')
+    pages = []
+    for number, page in enumerate(PdfReader(BytesIO(pdf)).pages, 1):
+        # Our only page footer is the page counter, emitted last. Exclude it
+        # so a note continuing on the next page can still match as a whole.
+        text = re.sub(r'\n' + str(number) + r'\s*$', '', page.extract_text() or '')
+        pages.append(text)
+    text = _normalize_note_text('\n'.join(pages))
+    return {key for key, note in notes.items() if _normalize_note_text(note) not in text}
 
 
 def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
