@@ -4,6 +4,7 @@ from collections import Counter
 from io import BytesIO
 import os
 from pathlib import Path
+import random
 import resource
 import sys
 import time
@@ -14,6 +15,8 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'hafifayaklar.settings')
 import django
 django.setup()
 from docx import Document
+from docx.shared import Cm
+from PIL import Image
 from pypdf import PdfReader
 from core.paper_export import _configure_document, _patch_footnotes
 from core.paper_pdf import paper_docx_to_pdf
@@ -23,6 +26,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--words', type=int, default=300000)
     parser.add_argument('--notes', type=int, default=0)
+    parser.add_argument('--images', type=int, default=0,
+                        help='Add distinct lossless 600x250 images (about 450 KB each)')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
     words = ['Türkçe', 'düşünce', 'özgürlük', 'ışık', 'metin', 'deneme.']
@@ -43,6 +48,12 @@ def main():
                 notes.append({'id': note_id, 'marker': marker, 'text': f'Dipnot açıklaması {note_id}.'})
     else:
         document.add_paragraph(text, style='Paper Body')
+    random_pixels = random.Random(42)
+    for _ in range(args.images):
+        image = Image.frombytes('RGB', (600, 250), random_pixels.randbytes(600 * 250 * 3))
+        image_bytes = BytesIO()
+        image.save(image_bytes, format='PNG')
+        document.add_picture(BytesIO(image_bytes.getvalue()), width=Cm(14))
     source = BytesIO()
     document.save(source)
     started = time.perf_counter()
@@ -51,7 +62,7 @@ def main():
     started = time.perf_counter()
     pdf = paper_docx_to_pdf(source_bytes)
     seconds = time.perf_counter() - started
-    print(f'words={args.words}, notes={len(notes)}, note_patch={patch_seconds:.2f}s, PDF={seconds:.2f}s, bytes={len(pdf)}', flush=True)
+    print(f'words={args.words}, notes={len(notes)}, images={args.images}, docx_bytes={len(source_bytes)}, note_patch={patch_seconds:.2f}s, PDF={seconds:.2f}s, bytes={len(pdf)}', flush=True)
     reader = PdfReader(BytesIO(pdf))
     tokens = []
     for page in reader.pages:

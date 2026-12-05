@@ -7,6 +7,21 @@ from .paper_pdf import PDFExportError, _worker_diagnostics, paper_docx_to_pdf
 
 
 class PDFDiagnosticsTests(SimpleTestCase):
+    def test_success_logs_stage_timings_without_forwarding_private_library_messages(self):
+        result = subprocess.CompletedProcess([], 0, b'%PDF-test', stderr=(
+            b'PDF layout pass 1 finished; pages=561; elapsed=7.33s\n'
+            b'PDF note verification finished; elapsed=13.71s\n'
+            b'PDF written; bytes=private content; elapsed=1.00s\n'
+            b'Library message with private document content\n'
+        ))
+        with patch('core.paper_pdf.subprocess.run', return_value=result), \
+                self.assertLogs('core.paper_pdf', level='INFO') as logs:
+            self.assertEqual(paper_docx_to_pdf(b'docx'), b'%PDF-test')
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn('pages=561', logs.output[0])
+        self.assertIn('elapsed=13.71s', logs.output[1])
+        self.assertNotIn('private', '\n'.join(logs.output))
+
     def test_native_failure_is_logged_without_exposing_it_in_the_download(self):
         error = subprocess.CalledProcessError(-6, ['pdf'], stderr=b'GLib-ERROR: failed to allocate memory')
         with patch('core.paper_pdf.subprocess.run', side_effect=error), \

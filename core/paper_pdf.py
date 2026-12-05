@@ -29,6 +29,11 @@ PDF_TIMEOUT_SECONDS = 60
 # Bound the layout cost of a single note before trying page-bottom placement.
 MAX_FOOTNOTE_CHARACTERS = 8000
 logger = logging.getLogger(__name__)
+RENDER_TIMING_LINE = re.compile(
+    r'PDF (?:projection loaded; paragraphs=\d+; notes=\d+'
+    r'|layout pass \d+ (?:started|finished; pages=\d+)'
+    r'|written; bytes=\d+|note verification finished); elapsed=\d+\.\d+s'
+)
 
 
 def _worker_diagnostics(stderr):
@@ -301,11 +306,14 @@ def _render_pdf(document_bytes):
     font_config = FontConfiguration()
     css = CSS(string=(ROOT / 'static/css/paper_pdf.css').read_text(encoding='utf-8'),
               url_fetcher=fetcher, font_config=font_config)
+    # Reuse decoded images when footnote placement needs another layout pass.
+    # The cache belongs only to this export, never to another user's document.
+    image_cache = {}
     projection.move_notes_to_end(projection.endnote_ids)
     for attempt in range(8):
         logger.info('PDF layout pass %s started; elapsed=%.2fs', attempt + 1, time.monotonic() - started)
         document = HTML(string=projection.html(), url_fetcher=fetcher).render(
-            stylesheets=[css], font_config=font_config,
+            stylesheets=[css], font_config=font_config, cache=image_cache,
         )
         logger.info('PDF layout pass %s finished; pages=%s; elapsed=%.2fs',
                     attempt + 1, len(document.pages), time.monotonic() - started)
@@ -381,18 +389,52 @@ def _unplaced_note_ids(document, notes):
     return misplaced | missing
 
 
-def _missing_note_ids(pdf, notes):
-    if not notes:
-        return set()
-    from pypdf import PdfReader
+def _missing_notes_in_pages(page_texts, notes):
     pages = []
-    for number, page in enumerate(PdfReader(BytesIO(pdf)).pages, 1):
+    for number, text in enumerate(page_texts, 1):
         # Our only page footer is the page counter, emitted last. Exclude it
         # so a note continuing on the next page can still match as a whole.
-        text = re.sub(r'\n' + str(number) + r'\s*$', '', page.extract_text() or '')
+        text = re.sub(r'\n' + str(number) + r'\s*$', '', text or '')
         pages.append(text)
     text = _normalize_note_text('\n'.join(pages))
     return {key for key, note in notes.items() if _normalize_note_text(note) not in text}
+
+
+def _pdfium_page_texts(pdf):
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument(pdf) as document:
+        for page in document:
+            try:
+                textpage = page.get_textpage()
+                try:
+                    # Bounded text supports all Unicode, unlike get_text_range.
+                    yield textpage.get_text_bounded()
+                finally:
+                    textpage.close()
+            finally:
+                page.close()
+
+
+def _missing_note_ids(pdf, notes):
+    if not notes:
+        return set()
+    try:
+        missing = _missing_notes_in_pages(_pdfium_page_texts(pdf), notes)
+    except (ImportError, OSError, RuntimeError) as exc:
+        # Keep existing installations working until their packages are updated.
+        logger.warning('Fast PDF text reader unavailable (%s); using compatibility reader', type(exc).__name__)
+        missing = set(notes)
+    if not missing:
+        return set()
+
+    # An extractor can order text differently. Confirm mismatches with the old
+    # reader before moving any notes or rejecting an otherwise complete PDF.
+    from pypdf import PdfReader
+    return _missing_notes_in_pages(
+        (page.extract_text() for page in PdfReader(BytesIO(pdf)).pages),
+        {key: notes[key] for key in missing},
+    )
 
 
 def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
@@ -419,6 +461,11 @@ def paper_docx_to_pdf(document_bytes, *, timeout=PDF_TIMEOUT_SECONDS):
         raise PDFExportError('PDF oluşturulamadı. Word biçimini kullanabilir veya daha sonra tekrar deneyebilirsiniz.') from exc
     if not result.stdout.startswith(b'%PDF-'):
         raise PDFExportError('PDF çıktısı doğrulanamadı. Word biçimini kullanabilirsiniz.')
+    # Successful renders also need stage timings in the Always-on task log.
+    # Forward only our numeric timing lines, not arbitrary library diagnostics.
+    for line in _worker_diagnostics(result.stderr).splitlines():
+        if RENDER_TIMING_LINE.fullmatch(line):
+            logger.info('%s', line)
     return result.stdout
 
 
