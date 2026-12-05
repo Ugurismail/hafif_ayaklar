@@ -240,6 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (iconClass) {
       var icon = document.createElement('i');
       icon.className = iconClass;
+      icon.setAttribute('aria-hidden', 'true');
       button.appendChild(icon);
       if (label) {
         button.appendChild(document.createTextNode(' ' + label));
@@ -251,89 +252,84 @@ document.addEventListener('DOMContentLoaded', function() {
     return button;
   }
 
-  function ensureExtendedFormattingButtons() {
-    document.querySelectorAll('.btn-toolbar').forEach(function(toolbar) {
-      if (toolbar.querySelector('[data-heading-menu="true"]')) {
-        return;
+  function ensureTextFormattingMenu() {
+    document.querySelectorAll('.btn-toolbar').forEach(function(toolbar, index) {
+      var existingButtons = Array.from(toolbar.querySelectorAll('.format-btn'));
+      if (!existingButtons.length || toolbar.querySelector('[data-text-menu]')) return;
+
+      var group = document.createElement('div');
+      group.className = 'btn-group me-2 text-format-menu';
+      group.dataset.textMenu = 'true';
+      var toggle = createToolbarButton(
+        'btn btn-sm btn-outline-theme-secondary dropdown-toggle',
+        'Metin biçimlendirme', 'Metin', null, { bsToggle: 'dropdown' }
+      );
+      toggle.id = 'text-format-toggle-' + index;
+      toggle.setAttribute('aria-expanded', 'false');
+      var menu = document.createElement('ul');
+      menu.className = 'dropdown-menu';
+      menu.setAttribute('aria-labelledby', toggle.id);
+      group.appendChild(toggle);
+      group.appendChild(menu);
+      toolbar.insertBefore(group, existingButtons[0]);
+      toolbar.classList.add('text-format-toolbar');
+
+      function addItem(format, label, icon, title, existingButton) {
+        var button = existingButton || createToolbarButton(
+          'dropdown-item format-btn', title || label, label, icon, { format: format }
+        );
+        if (existingButton) {
+          button.className = 'dropdown-item format-btn';
+          button.title = title || label;
+          button.textContent = '';
+          var itemIcon = document.createElement('i');
+          itemIcon.className = icon;
+          itemIcon.setAttribute('aria-hidden', 'true');
+          button.appendChild(itemIcon);
+          button.appendChild(document.createTextNode(' ' + label));
+        }
+        var li = document.createElement('li');
+        li.appendChild(button);
+        menu.appendChild(li);
       }
 
-      var insertionAnchor = toolbar.querySelector('.insert-link-btn');
-      var buttonClass = 'btn btn-sm btn-outline-theme-secondary me-2';
-
-      var headingGroup = document.createElement('div');
-      headingGroup.className = 'btn-group me-2';
-      headingGroup.dataset.headingMenu = 'true';
-
-      var headingToggle = createToolbarButton(
-        'btn btn-sm btn-outline-theme-secondary dropdown-toggle',
-        'Başlık',
-        'Başlık',
-        null,
-        null
-      );
-      headingToggle.type = 'button';
-      headingToggle.dataset.bsToggle = 'dropdown';
-      headingToggle.setAttribute('aria-expanded', 'false');
-
-      var headingMenu = document.createElement('ul');
-      headingMenu.className = 'dropdown-menu';
-
-      [
-        ['heading-level-1', 'Seviye 1', 'H2 başlık'],
-        ['heading-level-2', 'Seviye 2', 'H4 başlık'],
-        ['heading-level-3', 'Seviye 3', 'H6 başlık']
-      ].forEach(function(item) {
+      function addDivider() {
         var li = document.createElement('li');
-        var menuButton = createToolbarButton(
-          'dropdown-item format-btn',
-          item[2],
-          item[1],
-          null,
-          { format: item[0] }
-        );
-        menuButton.type = 'button';
-        li.appendChild(menuButton);
-        headingMenu.appendChild(li);
+        var divider = document.createElement('hr');
+        divider.className = 'dropdown-divider';
+        li.appendChild(divider);
+        menu.appendChild(li);
+      }
+
+      existingButtons.forEach(function(button) {
+        var format = button.dataset.format;
+        var label = format === 'bold' ? 'Kalın' : 'İtalik';
+        var icon = format === 'bold' ? 'bi bi-type-bold' : 'bi bi-type-italic';
+        addItem(format, label, icon, label, button);
       });
-
-      headingGroup.appendChild(headingToggle);
-      headingGroup.appendChild(headingMenu);
-
-      var ruleBtn = createToolbarButton(
-        buttonClass + ' format-btn',
-        'Yatay çizgi',
-        'Çizgi',
-        'bi bi-dash-lg',
-        { format: 'rule' }
-      );
-      var indentBtn = createToolbarButton(
-        buttonClass + ' format-btn',
-        'Paragraf başı',
-        'Paragraf',
-        'bi bi-text-indent-left',
-        { format: 'indent' }
-      );
-
-      [headingGroup, ruleBtn, indentBtn].forEach(function(button) {
-        if (insertionAnchor) {
-          toolbar.insertBefore(button, insertionAnchor);
-        } else {
-          toolbar.appendChild(button);
-        }
-      });
+      addDivider();
+      addItem('indent', 'Paragraf', 'bi bi-text-indent-left', 'Paragraf başını içeri al');
+      addItem('blockquote', 'Blok girinti', 'bi bi-blockquote-left',
+              'Seçili satırları içeri al veya blok girintisini kaldır');
+      addDivider();
+      addItem('heading-level-1', 'Başlık 1', 'bi bi-type');
+      addItem('heading-level-2', 'Başlık 2', 'bi bi-type');
+      addItem('heading-level-3', 'Başlık 3', 'bi bi-type');
+      addItem('rule', 'Çizgi', 'bi bi-dash-lg', 'Yatay çizgi');
     });
   }
 
-  ensureExtendedFormattingButtons();
+  ensureTextFormattingMenu();
 
   //==================================================================
-  // A) METİN BİÇİMLENDİRME BUTONLARI (BOLD, ITALIC)
+  // A) METİN BİÇİMLENDİRME MENÜSÜ
   //==================================================================
   var formatButtons = document.querySelectorAll('.format-btn');
   formatButtons.forEach(function(button) {
       button.addEventListener('click', function() {
           var format = this.getAttribute('data-format');
-          var textarea = document.getElementById('id_answer_text');
+          var textarea = document.getElementById('id_answer_text') ||
+                         document.querySelector('textarea[name="answer_text"]');
           applyFormat(textarea, format);
       });
   });
@@ -362,6 +358,9 @@ document.addEventListener('DOMContentLoaded', function() {
           return;
       } else if (format === 'rule') {
           insertHorizontalRule(textarea);
+          return;
+      } else if (format === 'blockquote') {
+          toggleBlockIndent(textarea);
           return;
       } else if (format === 'indent') {
           indentParagraph(textarea);
@@ -448,6 +447,39 @@ document.addEventListener('DOMContentLoaded', function() {
       textarea.value = value.substring(0, lineStart) + indented + value.substring(lineEnd);
       textarea.selectionStart = lineStart;
       textarea.selectionEnd = lineStart + indented.length;
+      textarea.focus({ preventScroll: true });
+      dispatchAnswerTextChanged(textarea);
+  }
+
+  function toggleBlockIndent(textarea) {
+      var value = textarea.value || '';
+      var start = textarea.selectionStart;
+      var end = textarea.selectionEnd;
+      var lineStart = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
+      // A selection ending at the next line's start does not include that line.
+      var lastSelected = end > start && value[end - 1] === '\n' ? end - 1 : end;
+      var nextBreak = value.indexOf('\n', lastSelected);
+      var lineEnd = nextBreak === -1 ? value.length : nextBreak;
+      var lines = value.substring(lineStart, lineEnd).split('\n');
+      var quote = /^[ \t]{0,3}>[ \t]?/;
+      var remove = lines.some(function(line) { return quote.test(line); }) &&
+                   lines.every(function(line) { return !line.trim() || quote.test(line); });
+      var replacement = lines.map(function(line) {
+          if (remove) return line.replace(quote, '');
+          return quote.test(line) ? line : '> ' + line;
+      }).join('\n');
+      var before = value.substring(0, lineStart);
+      var after = value.substring(lineEnd);
+      // Separate the block so Markdown cannot absorb neighboring paragraphs.
+      var prefix = !remove && /\S/.test(before) && !/\n[ \t]*\n$/.test(before) ? '\n' : '';
+      var suffix = !remove && /\S/.test(after) && !/^\n[ \t]*\n/.test(after) ? '\n' : '';
+      textarea.value = before + prefix + replacement + suffix + after;
+      var selectionStart = before.length + prefix.length;
+      textarea.selectionStart = selectionStart;
+      textarea.selectionEnd = selectionStart + replacement.length;
+      if (start === end && !lines.join('').trim()) {
+          textarea.selectionStart = textarea.selectionEnd;
+      }
       textarea.focus({ preventScroll: true });
       dispatchAnswerTextChanged(textarea);
   }

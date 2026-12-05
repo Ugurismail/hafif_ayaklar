@@ -952,6 +952,11 @@ mark{
     width: 2.2em;
 }
 
+.text-format-menu .dropdown-menu {
+    max-height: min(26rem, 65vh);
+    overflow-y: auto;
+}
+
 /* Keep the whole quoted block, including wrapped lines, indented. */
 .answer-text blockquote {
     margin: 1em 0 1em min(2.2em, 12%);
@@ -2552,6 +2557,12 @@ span.icon-number {
         overflow-x: auto;
         gap: 0.4rem;
         -webkit-overflow-scrolling: touch;
+    }
+
+    /* Let the text menu open outside the toolbar on narrow screens. */
+    .btn-toolbar[role="toolbar"].text-format-toolbar {
+        flex-wrap: wrap !important;
+        overflow: visible;
     }
 
     .btn-toolbar[role="toolbar"] .btn{

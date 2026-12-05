@@ -35,7 +35,7 @@ from django.views.decorators.http import require_POST
 from ..models import (
     Invitation, InvitationTransfer, UserProfile, Question, Answer,
     SavedItem, PinnedEntry, Definition, Reference,
-    AnswerRevision,
+    AnswerRevision, QuestionRelationship,
 )
 from ..forms import ProfilePhotoForm
 from ..font_catalog import additional_font_options
@@ -153,6 +153,7 @@ def user_profile(request, username):
         'profile_canonical_url': request.build_absolute_uri(reverse('user_profile', args=[profile_user.username])),
         'author_identity_url': request.build_absolute_uri(reverse('public_author', args=[profile_user.pk])),
         'answers': None,
+        'profile_starting_questions': None,
         'definitions_page': None,
         'references_page': None,
         'saved_items_page': None,
@@ -210,6 +211,16 @@ def user_profile(request, username):
             context['answers'] = answer_paginator.page(1)
         if context['answers'].number > 1:
             context['profile_canonical_url'] += f"?answer_page={context['answers'].number}"
+
+    elif active_tab == 'baslangic_sorulari':
+        # Match the user's own starting list, including shared questions they
+        # chose as roots, and exclude questions placed below another question.
+        child_ids = QuestionRelationship.objects.filter(user=profile_user).values('child_id')
+        roots = (Question.objects.filter(starter_users__user=profile_user)
+                 .exclude(pk__in=child_ids).distinct().order_by('question_text', 'pk'))
+        context['profile_starting_questions'] = Paginator(roots, 20).get_page(
+            request.GET.get('root_page')
+        )
 
     elif active_tab == 'revizyonlar':
         revision_qs = AnswerRevision.objects.filter(
