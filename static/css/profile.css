@@ -1739,29 +1739,39 @@ h4, h5, h6 {
     font-weight: 600;
 }
 .profile-subnavigation {
-    display: flex;
-    gap: 1.5rem;
-    margin-top: .65rem;
-    padding-inline: .5rem;
-    border-bottom: 1px solid var(--profile-nav-border);
-    overflow-x: auto;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: .35rem;
+    margin-top: .75rem;
+    padding: .3rem;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--text-color) 4%, var(--background-color));
 }
 .profile-section-link {
-    flex-shrink: 0;
-    display: inline-flex;
+    display: flex;
     align-items: center;
+    justify-content: center;
+    min-width: 0;
     min-height: 44px;
-    padding: .55rem .1rem .7rem;
-    border-bottom: 2px solid transparent;
+    padding: .6rem .5rem;
+    border: 1px solid transparent;
+    border-radius: 8px;
     color: color-mix(in srgb, var(--text-color) 75%, var(--background-color));
     font-size: .95em;
+    line-height: 1.3;
+    text-align: center;
     text-decoration: none;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
-.profile-section-link:hover { color: var(--link-color); }
+.profile-section-link:hover {
+    color: var(--link-color);
+    background: color-mix(in srgb, var(--content-background-color) 65%, transparent);
+}
 .profile-section-link.is-active {
     color: var(--link-color);
-    border-bottom-color: var(--link-color);
+    border-color: color-mix(in srgb, var(--link-color) 22%, transparent);
+    background: var(--content-background-color);
     font-weight: 600;
 }
 .profile-navigation a:focus-visible {
@@ -1774,8 +1784,8 @@ h4, h5, h6 {
     .profile-groups { gap: .2rem; padding: .3rem; }
     .profile-group { flex-direction: column; gap: .2rem; padding: .55rem .25rem; font-size: .85em; }
     .profile-group i { font-size: 1.2em; }
-    .profile-subnavigation { gap: 1.1rem; padding-inline: .2rem; }
-    .profile-section-link { font-size: .85em; }
+    .profile-subnavigation { gap: .2rem; padding: .25rem; }
+    .profile-section-link { font-size: .85em; padding: .5rem .2rem; }
     .profile-section-content { padding-inline: .2rem; }
 }
 @media (prefers-reduced-motion: reduce) {
