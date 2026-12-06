@@ -1,12 +1,12 @@
 {% extends 'core/base.html' %}
 {% load static message_tags %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/messages.css' %}?v={{ STATIC_ASSET_VERSION }}-1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/messages.css' %}?v={{ STATIC_ASSET_VERSION }}-layout2">{% endblock %}
 
 {% block content %}
 <div class="container message-page">
-    <div class="message-layout">
+    <div class="row message-layout">
         {% include 'core/_message_sidebar.html' %}
-        <main class="message-main">
+        <main class="col-md-10 message-main">
             <header class="message-heading">
                 <a href="{% url 'message_list' %}" class="message-back" title="Mesajlara dön" aria-label="Mesajlara dön"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
                 <h2>{{ other_user.username }}</h2>

@@ -1,13 +1,13 @@
 <!-- templates/core/message_list.html -->
 {% extends 'core/base.html' %}
 {% load crispy_forms_tags static %}
-{% block extra_css %}<link rel="stylesheet" href="{% static 'css/messages.css' %}?v={{ STATIC_ASSET_VERSION }}-1">{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/messages.css' %}?v={{ STATIC_ASSET_VERSION }}-layout2">{% endblock %}
 
 {% block content %}
 <div class="container message-page">
-    <div class="message-layout">
+    <div class="row message-layout">
         {% include 'core/_message_sidebar.html' %}
-        <main class="message-main mesaj-listesi">
+        <main class="col-md-10 message-main mesaj-listesi">
             <h2>Mesajlar</h2>
             {% if page_obj %}
                 <div class="list-group mesaj-listesi">

@@ -1701,3 +1701,48 @@ h4, h5, h6 {
         width: 26px;
     }
 }
+
+/* Profile sections use page links; secondary sections share one menu. */
+.profile-navigation {
+    display: flex;
+    align-items: stretch;
+    gap: clamp(0.25rem, 2vw, 1.5rem);
+    border-bottom: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+}
+.profile-section-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    min-height: 44px;
+    padding: 0.65rem 0.35rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--text-color);
+    font: inherit;
+    font-size: 0.95em;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.profile-section-link:hover,
+.profile-section-link.is-active {
+    color: var(--link-color);
+    border-bottom-color: var(--link-color);
+}
+.profile-section-link.is-active { font-weight: 600; }
+.profile-section-link:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
+.profile-more { margin-left: auto; flex-shrink: 0; }
+.profile-more > button { height: 100%; }
+.profile-more .dropdown-menu { min-width: 13rem; max-height: 65dvh; overflow-y: auto; }
+.profile-more .dropdown-header { color: var(--text-color); opacity: .65; font-size: .8em; }
+.profile-more .dropdown-item.active {
+    background: color-mix(in srgb, var(--link-color) 10%, var(--background-color));
+    font-weight: 600;
+}
+.profile-section-content { padding: 1.25rem 0; }
+.profile-content { min-width: 0; }
+@media (max-width: 575px) {
+    .profile-navigation { gap: .25rem; }
+    .profile-section-link { font-size: .85em; padding-inline: .2rem; }
+}

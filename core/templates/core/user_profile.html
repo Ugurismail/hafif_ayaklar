@@ -53,7 +53,7 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-download3">
+<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-navigation4">
 <link rel="stylesheet" href="{% static 'css/invitation_transfer.css' %}?v={{ STATIC_ASSET_VERSION }}-2">
 {% endblock %}
 
@@ -144,81 +144,12 @@
         </div>
         {% endif %}
       </div>
-      {% else %}
-        <p class="mb-4">Sabitlenmiş içerik bulunamadı.</p>
       {% endif %}
       
-      <!-- Sekme Menüsü -->
-      <ul class="nav nav-tabs" id="profileTab" role="tablist">
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'girdiler' %}active{% endif %}" 
-             href="?tab=girdiler">
-            Girdiler
-          </a>
-        </li>
-        <li class="nav-item">
-          <a id="baslangic-sorulari-tab" class="nav-link {% if active_tab == 'baslangic_sorulari' %}active{% endif %}"
-             href="?tab=baslangic_sorulari">
-            Başlangıç soruları
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'revizyonlar' %}active{% endif %}" 
-             href="?tab=revizyonlar">
-            Revizyonlar
-          </a>
-        </li>
-        {% if is_own_profile %}
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'davetler' %}active{% endif %}" 
-             href="?tab=davetler">
-            Davetler
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'davet_aagac' %}active{% endif %}" 
-             href="?tab=davet_aagac">
-            Davet Ağacı
-          </a>
-        </li>
-        {% endif %}
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'kelimeler' %}active{% endif %}" 
-             href="?tab=kelimeler">
-            Kelimeler
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'istatistikler' %}active{% endif %}" 
-             href="?tab=istatistikler">
-            İstatistikler
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'tanimlar' %}active{% endif %}" 
-             href="?tab=tanimlar">
-            Tanımlarım
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'kaynaklarim' %}active{% endif %}" 
-             href="?tab=kaynaklarim">
-            Kaynaklarım
-          </a>
-        </li>
-        {% if is_own_profile %}
-        <li class="nav-item">
-          <a class="nav-link {% if active_tab == 'kaydedilenler' %}active{% endif %}" 
-             href="?tab=kaydedilenler">
-            Kaydedilenler
-          </a>
-        </li>
-        {% endif %}
-      </ul>
-      
-      
+      {% include 'core/_profile_navigation.html' %}
+
       <!-- Sekme İçerikleri -->
-      <div class="tab-content p-3 border border-top-0" id="profileTabContent">
+      <div class="tab-content profile-section-content" id="profileTabContent">
         <!-- Sorular Sekmesi -->
 
         {% if is_own_profile %}
@@ -1511,30 +1442,6 @@ function debounce(func, delay) {
     }, delay);
   };
 }
-
-  // 7. Sekme seçim ve URL güncelleme
-  document.addEventListener('DOMContentLoaded', function() {
-    var params = new URLSearchParams(window.location.search);
-    var initialTab = params.get('tab');
-    if (initialTab) {
-      var tabTriggerEl = document.querySelector('.nav-link[href="#' + initialTab + '"]');
-      if (tabTriggerEl) {
-        var tab = new bootstrap.Tab(tabTriggerEl);
-        tab.show();
-      }
-    }
-    var tabLinks = document.querySelectorAll('#profileTab .nav-link');
-	    tabLinks.forEach(function(link) {
-	      link.addEventListener('shown.bs.tab', function(e) {
-	        var href = e.target.getAttribute('href');
-	        var newTab = href.replace('#', '');
-	        var params = new URLSearchParams(window.location.search);
-	        params.set('tab', newTab);
-	        var newUrl = window.location.pathname + '?' + params.toString();
-	        history.pushState({}, '', newUrl);
-	      });
-	    });
-	  });
 
   // 8. Profil fotoğrafı önizleme
   var fileInput = document.getElementById('id_photo');
