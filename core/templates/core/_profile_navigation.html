@@ -1,27 +1,52 @@
+{# Two-level page navigation keeps every section in a named group. #}
 <nav class="profile-navigation" id="profileTab" aria-label="Profil bölümleri">
-  <a id="girdiler-tab" class="profile-section-link {% if active_tab == 'girdiler' %}is-active{% endif %}"
-     href="?tab=girdiler" {% if active_tab == 'girdiler' %}aria-current="page"{% endif %}>Girdiler</a>
-  <a id="baslangic-sorulari-tab" class="profile-section-link {% if active_tab == 'baslangic_sorulari' %}is-active{% endif %}"
-     href="?tab=baslangic_sorulari" {% if active_tab == 'baslangic_sorulari' %}aria-current="page"{% endif %}>Başlangıç soruları</a>
-  <div class="dropdown profile-more">
-    <button type="button" id="profileMore" class="profile-section-link dropdown-toggle {% if active_tab != 'girdiler' and active_tab != 'baslangic_sorulari' %}is-active{% endif %}"
-            data-bs-toggle="dropdown" aria-expanded="false">Diğer</button>
-    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="profileMore">
-      <li><h6 class="dropdown-header">İçerik</h6></li>
-      <li><a id="tanimlar-tab" class="dropdown-item {% if active_tab == 'tanimlar' %}active{% endif %}" href="?tab=tanimlar" {% if active_tab == 'tanimlar' %}aria-current="page"{% endif %}>Tanımlar</a></li>
-      <li><a id="kaynaklarim-tab" class="dropdown-item {% if active_tab == 'kaynaklarim' %}active{% endif %}" href="?tab=kaynaklarim" {% if active_tab == 'kaynaklarim' %}aria-current="page"{% endif %}>Kaynaklar</a></li>
-      <li><a id="revizyonlar-tab" class="dropdown-item {% if active_tab == 'revizyonlar' %}active{% endif %}" href="?tab=revizyonlar" {% if active_tab == 'revizyonlar' %}aria-current="page"{% endif %}>Revizyonlar</a></li>
-      <li><hr class="dropdown-divider"></li>
-      <li><h6 class="dropdown-header">İstatistik</h6></li>
-      <li><a id="kelimeler-tab" class="dropdown-item {% if active_tab == 'kelimeler' %}active{% endif %}" href="?tab=kelimeler" {% if active_tab == 'kelimeler' %}aria-current="page"{% endif %}>Kelimeler</a></li>
-      <li><a id="istatistikler-tab" class="dropdown-item {% if active_tab == 'istatistikler' %}active{% endif %}" href="?tab=istatistikler" {% if active_tab == 'istatistikler' %}aria-current="page"{% endif %}>İstatistikler</a></li>
+  <div class="profile-groups">
+    <a class="profile-group {% if active_tab == 'girdiler' or active_tab == 'baslangic_sorulari' or active_tab == 'revizyonlar' %}is-active{% endif %}" href="?tab=girdiler">
+      <i class="bi bi-journal-text" aria-hidden="true"></i><span>Yazılar</span>
+    </a>
+    <a class="profile-group {% if active_tab == 'tanimlar' or active_tab == 'kaynaklarim' or active_tab == 'kaydedilenler' %}is-active{% endif %}" href="?tab=tanimlar">
+      <i class="bi bi-collection" aria-hidden="true"></i><span>Kitaplık</span>
+    </a>
+    <a class="profile-group {% if active_tab == 'istatistikler' or active_tab == 'kelimeler' %}is-active{% endif %}" href="?tab=istatistikler">
+      <i class="bi bi-bar-chart" aria-hidden="true"></i><span>İstatistik</span>
+    </a>
+    {% if is_own_profile %}
+    <a class="profile-group {% if active_tab == 'davetler' or active_tab == 'davet_aagac' %}is-active{% endif %}" href="?tab=davetler">
+      <i class="bi bi-people" aria-hidden="true"></i><span>Davetler</span>
+    </a>
+    {% endif %}
+  </div>
+  <div class="profile-subnavigation">
+    {% if active_tab == 'girdiler' or active_tab == 'baslangic_sorulari' or active_tab == 'revizyonlar' %}
+      <a id="girdiler-tab" class="profile-section-link {% if active_tab == 'girdiler' %}is-active{% endif %}"
+         href="?tab=girdiler" {% if active_tab == 'girdiler' %}aria-current="page"{% endif %}>Girdiler</a>
+      <a id="baslangic-sorulari-tab" class="profile-section-link {% if active_tab == 'baslangic_sorulari' %}is-active{% endif %}"
+         href="?tab=baslangic_sorulari" {% if active_tab == 'baslangic_sorulari' %}aria-current="page"{% endif %}>Başlangıç soruları</a>
+      <a id="revizyonlar-tab" class="profile-section-link {% if active_tab == 'revizyonlar' %}is-active{% endif %}"
+         href="?tab=revizyonlar" {% if active_tab == 'revizyonlar' %}aria-current="page"{% endif %}>Revizyonlar</a>
+    {% elif active_tab == 'tanimlar' or active_tab == 'kaynaklarim' or active_tab == 'kaydedilenler' %}
+      <a id="tanimlar-tab" class="profile-section-link {% if active_tab == 'tanimlar' %}is-active{% endif %}"
+         href="?tab=tanimlar" {% if active_tab == 'tanimlar' %}aria-current="page"{% endif %}>Tanımlar</a>
+      <a id="kaynaklarim-tab" class="profile-section-link {% if active_tab == 'kaynaklarim' %}is-active{% endif %}"
+         href="?tab=kaynaklarim" {% if active_tab == 'kaynaklarim' %}aria-current="page"{% endif %}>Kaynaklar</a>
       {% if is_own_profile %}
-      <li><hr class="dropdown-divider"></li>
-      <li><h6 class="dropdown-header">Kişisel</h6></li>
-      <li><a id="kaydedilenler-tab" class="dropdown-item {% if active_tab == 'kaydedilenler' %}active{% endif %}" href="?tab=kaydedilenler" {% if active_tab == 'kaydedilenler' %}aria-current="page"{% endif %}>Kaydedilenler</a></li>
-      <li><a id="davetler-tab" class="dropdown-item {% if active_tab == 'davetler' %}active{% endif %}" href="?tab=davetler" {% if active_tab == 'davetler' %}aria-current="page"{% endif %}>Davetler</a></li>
-      <li><a id="davet-aagac-tab" class="dropdown-item {% if active_tab == 'davet_aagac' %}active{% endif %}" href="?tab=davet_aagac" {% if active_tab == 'davet_aagac' %}aria-current="page"{% endif %}>Davet Ağacı</a></li>
+      <a id="kaydedilenler-tab" class="profile-section-link {% if active_tab == 'kaydedilenler' %}is-active{% endif %}"
+         href="?tab=kaydedilenler" {% if active_tab == 'kaydedilenler' %}aria-current="page"{% endif %}>Kaydedilenler</a>
       {% endif %}
-    </ul>
+    {% elif active_tab == 'istatistikler' or active_tab == 'kelimeler' %}
+      <a id="istatistikler-tab" class="profile-section-link {% if active_tab == 'istatistikler' %}is-active{% endif %}"
+         href="?tab=istatistikler" {% if active_tab == 'istatistikler' %}aria-current="page"{% endif %}>Genel bakış</a>
+      <a id="kelimeler-tab" class="profile-section-link {% if active_tab == 'kelimeler' %}is-active{% endif %}"
+         href="?tab=kelimeler" {% if active_tab == 'kelimeler' %}aria-current="page"{% endif %}>Kelimeler</a>
+    {% elif active_tab == 'davetler' or active_tab == 'davet_aagac' %}
+      {% if is_own_profile %}
+      <a id="davetler-tab" class="profile-section-link {% if active_tab == 'davetler' %}is-active{% endif %}"
+         href="?tab=davetler" {% if active_tab == 'davetler' %}aria-current="page"{% endif %}>Davetlerim</a>
+      {% endif %}
+      {% if is_own_profile %}
+      <a id="davet-aagac-tab" class="profile-section-link {% if active_tab == 'davet_aagac' %}is-active{% endif %}"
+         href="?tab=davet_aagac" {% if active_tab == 'davet_aagac' %}aria-current="page"{% endif %}>Davet ağacı</a>
+      {% endif %}
+    {% endif %}
   </div>
 </nav>

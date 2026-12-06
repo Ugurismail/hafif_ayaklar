@@ -1702,47 +1702,82 @@ h4, h5, h6 {
     }
 }
 
-/* Profile sections use page links; secondary sections share one menu. */
+/* Two levels of page links: a section family and its related views. */
 .profile-navigation {
+    --profile-nav-border: color-mix(in srgb, var(--text-color) 12%, transparent);
+}
+.profile-groups {
     display: flex;
-    align-items: stretch;
-    gap: clamp(0.25rem, 2vw, 1.5rem);
-    border-bottom: 1px solid color-mix(in srgb, var(--text-color) 18%, transparent);
+    gap: .375rem;
+    padding: .375rem;
+    border: 1px solid var(--profile-nav-border);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--content-background-color) 55%, var(--background-color));
+}
+.profile-group {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .6rem;
+    min-height: 48px;
+    padding: .55rem .8rem;
+    border-radius: 9px;
+    color: color-mix(in srgb, var(--text-color) 75%, var(--background-color));
+    font-size: 1em;
+    text-decoration: none;
+    transition: background-color .15s ease, color .15s ease;
+}
+.profile-group i { font-size: 1.05em; }
+.profile-group:hover {
+    background: color-mix(in srgb, var(--link-color) 7%, transparent);
+    color: var(--link-color);
+}
+.profile-group.is-active {
+    background: var(--header-background-color);
+    color: var(--header-text-color);
+    font-weight: 600;
+}
+.profile-subnavigation {
+    display: flex;
+    gap: 1.5rem;
+    margin-top: .65rem;
+    padding-inline: .5rem;
+    border-bottom: 1px solid var(--profile-nav-border);
+    overflow-x: auto;
 }
 .profile-section-link {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
-    gap: 0.4em;
     min-height: 44px;
-    padding: 0.65rem 0.35rem;
-    border: 0;
+    padding: .55rem .1rem .7rem;
     border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    background: transparent;
-    color: var(--text-color);
-    font: inherit;
-    font-size: 0.95em;
+    color: color-mix(in srgb, var(--text-color) 75%, var(--background-color));
+    font-size: .95em;
     text-decoration: none;
     white-space: nowrap;
 }
-.profile-section-link:hover,
+.profile-section-link:hover { color: var(--link-color); }
 .profile-section-link.is-active {
     color: var(--link-color);
     border-bottom-color: var(--link-color);
-}
-.profile-section-link.is-active { font-weight: 600; }
-.profile-section-link:focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
-.profile-more { margin-left: auto; flex-shrink: 0; }
-.profile-more > button { height: 100%; }
-.profile-more .dropdown-menu { min-width: 13rem; max-height: 65dvh; overflow-y: auto; }
-.profile-more .dropdown-header { color: var(--text-color); opacity: .65; font-size: .8em; }
-.profile-more .dropdown-item.active {
-    background: color-mix(in srgb, var(--link-color) 10%, var(--background-color));
     font-weight: 600;
 }
-.profile-section-content { padding: 1.25rem 0; }
+.profile-navigation a:focus-visible {
+    outline: 2px solid var(--link-color);
+    outline-offset: -2px;
+}
+.profile-section-content { padding: 1.5rem .5rem; }
 .profile-content { min-width: 0; }
 @media (max-width: 575px) {
-    .profile-navigation { gap: .25rem; }
-    .profile-section-link { font-size: .85em; padding-inline: .2rem; }
+    .profile-groups { gap: .2rem; padding: .3rem; }
+    .profile-group { flex-direction: column; gap: .2rem; padding: .55rem .25rem; font-size: .85em; }
+    .profile-group i { font-size: 1.2em; }
+    .profile-subnavigation { gap: 1.1rem; padding-inline: .2rem; }
+    .profile-section-link { font-size: .85em; }
+    .profile-section-content { padding-inline: .2rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .profile-group { transition: none; }
 }
