@@ -54,3 +54,39 @@ class MarkdownPreviewTests(SimpleTestCase):
 
         self.assertNotIn('***', rendered)
         self.assertIn('<strong><em>', rendered)
+
+
+class BlockEmphasisTests(SimpleTestCase):
+    def test_mixed_numbered_outline_preserves_nested_emphasis(self):
+        source = ('a.\n---\n1. Ben kimim?\n1.1. Birinci alt madde.\n'
+                  '1.2. İkinci alt madde.\n'
+                  '1.3. Demografik bilgilerin ötesine geçersek, ***gerçekten*** kim olduğunu nasıl açıklayabilirsin?\n'
+                  '2. Neden buradayım?\n3. **Ne yapmalı?**\n4. *Nasıl yapmalı?*')
+        html = str(safe_markdownify(source))
+        self.assertIn('answer-outline-level-2', html)
+        self.assertIn('<strong><em>gerçekten</em></strong>', html)
+        self.assertIn('<strong>Ne yapmalı?</strong>', html)
+        self.assertIn('<em>Nasıl yapmalı?</em>', html)
+        self.assertNotIn('***', html)
+
+    def test_emphasis_survives_custom_headings_and_nested_numbered_items(self):
+        for prefix in ('', '\u2003\u2003', '> ', '-- ', '---- ', '------ ', '== ', '1.1. '):
+            with self.subTest(prefix=prefix):
+                html = str(safe_markdownify(prefix + 'Bunların ötesine geçersek, ***gerçekten*** kim olduğunu **açıkla** ve *yaz*.'))
+                self.assertIn('<strong><em>gerçekten</em></strong>', html)
+                self.assertIn('<strong>açıkla</strong>', html)
+                self.assertIn('<em>yaz</em>', html)
+                self.assertNotIn('***', html)
+
+    def test_custom_blocks_still_sanitize_unsafe_html(self):
+        for prefix in ('-- ', '1.1. '):
+            html = str(safe_markdownify(prefix + '**metin** <img src="x" onerror="alert(1)"> <script>alert(2)</script>'))
+            self.assertIn('<strong>metin</strong>', html)
+            self.assertNotIn('onerror=', html)
+            self.assertNotIn('<script>', html)
+
+    def test_explicit_code_keeps_literal_asterisks(self):
+        for source in ('`***gerçekten***`', '```\n***gerçekten***\n```'):
+            html = str(safe_markdownify(source))
+            self.assertIn('***gerçekten***', html)
+            self.assertNotIn('<strong>', html)

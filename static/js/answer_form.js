@@ -343,10 +343,9 @@ document.addEventListener('DOMContentLoaded', function() {
       var after  = textarea.value.substring(end);
 
       var formattedText = selectedText;
-      if (format === 'bold') {
-          formattedText = '**' + selectedText + '**';
-      } else if (format === 'italic') {
-          formattedText = '*' + selectedText + '*';
+      if (format === 'bold' || format === 'italic') {
+          applyInlineEmphasis(textarea, format === 'bold' ? '**' : '*');
+          return;
       } else if (format === 'heading-level-1') {
           applyCustomHeading(textarea, '-- ');
           return;
@@ -424,6 +423,22 @@ document.addEventListener('DOMContentLoaded', function() {
       var cursorStart = before.length + prefix.length;
       textarea.selectionStart = cursorStart;
       textarea.selectionEnd = cursorStart + 3;
+      textarea.focus({ preventScroll: true });
+      dispatchAnswerTextChanged(textarea);
+  }
+
+  function applyInlineEmphasis(textarea, marker) {
+      var start = textarea.selectionStart;
+      var end = textarea.selectionEnd;
+      var selected = textarea.value.slice(start, end);
+      // Mobile word selection often includes a trailing space (or NBSP).
+      // Markdown requires the emphasis delimiters to touch the text.
+      var parts = selected.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      var replacement = parts[1] + marker + parts[2] + marker + parts[3];
+      textarea.value = textarea.value.slice(0, start) + replacement + textarea.value.slice(end);
+      var contentStart = start + parts[1].length;
+      textarea.selectionStart = parts[2] ? contentStart : contentStart + marker.length;
+      textarea.selectionEnd = parts[2] ? contentStart + marker.length * 2 + parts[2].length : textarea.selectionStart;
       textarea.focus({ preventScroll: true });
       dispatchAnswerTextChanged(textarea);
   }

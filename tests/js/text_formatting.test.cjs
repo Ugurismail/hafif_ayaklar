@@ -70,3 +70,29 @@ test('removing a level preserves inner quotes and inline formatting', () => {
   const state = editor('> **Bir**\n>> *İki*');
   assert.equal(state.apply(), '**Bir**\n> *İki*');
 });
+
+const inlineAction = source.match(/  function applyInlineEmphasis\(textarea, marker\) \{[\s\S]*?\n  \}\n/)[0];
+function inline(value, start, end, marker) {
+  const textarea = {value, selectionStart:start, selectionEnd:end, focus(){}};
+  let changed = 0;
+  vm.runInNewContext(inlineAction + '\napplyInlineEmphasis(textarea, marker)', {
+    textarea, marker, dispatchAnswerTextChanged(){changed++;},
+  });
+  assert.equal(changed, 1);
+  return textarea;
+}
+test('bold and italic leave selected whitespace outside the markers', () => {
+  assert.equal(inline('önce gerçekten sonra', 5, 15, '**').value, 'önce **gerçekten** sonra');
+  assert.equal(inline(' gerçekten\u00a0', 0, 11, '*').value, ' *gerçekten*\u00a0');
+});
+test('applying italic to the bold selection composes triple emphasis', () => {
+  const bold = inline('gerçekten ', 0, 10, '**');
+  const both = inline(bold.value, bold.selectionStart, bold.selectionEnd, '*');
+  assert.equal(both.value, '***gerçekten*** ');
+});
+test('empty selection puts caret between the markers', () => {
+  const result = inline('önce sonra', 5, 5, '**');
+  assert.equal(result.value, 'önce ****sonra');
+  assert.equal(result.selectionStart, 7);
+  assert.equal(result.selectionEnd, 7);
+});

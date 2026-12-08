@@ -54,6 +54,12 @@ document.addEventListener('DOMContentLoaded', function () {
     };
 
     function getCsrfToken() {
+        // Hosted deployments use HttpOnly CSRF cookies. The masked token in
+        // the rendered page remains readable without weakening that setting.
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        if (meta && meta.content) return meta.content;
+        const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        if (input && input.value) return input.value;
         if (typeof getCookie === 'function') {
             return getCookie('csrftoken');
         }
@@ -265,6 +271,10 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!confirmed) return;
 
         const csrfToken = getCsrfToken();
+        if (!csrfToken) {
+            showFeedback('Güvenlik doğrulaması bulunamadı. Sayfayı yenileyip tekrar deneyin.', 'error');
+            return;
+        }
         const url = deleteUrlTemplate.replace('/0/', `/${item.id}/`);
 
         fetch(url, {

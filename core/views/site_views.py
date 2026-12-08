@@ -27,7 +27,7 @@ from ..utils import build_reference_usage_counts, paginate_queryset
 from ..word_statistics import excluded_word_set, normalize_word, word_tokens
 
 HOMEPAGE_ANSWER_CACHE_SECONDS = 120
-HOMEPAGE_ANSWER_CACHE_VERSION = '4'
+HOMEPAGE_ANSWER_CACHE_VERSION = '5'
 RECENT_ANSWER_IDS_CACHE_KEY = 'homepage:recent-answer-ids:v1'
 RECENT_ANSWER_IDS_CACHE_SECONDS = 30
 

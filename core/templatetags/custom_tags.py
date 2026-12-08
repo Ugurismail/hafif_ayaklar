@@ -509,12 +509,20 @@ def safe_markdownify(text, arg='default'):
         spacer_map[placeholder] = '<br>' * extra_breaks
         return f"\n\n{placeholder}\n\n"
 
+    def _render_block_inline(content):
+        # These custom blocks are restored after the main Markdown pass.
+        # Parse their content now, using the same sanitizer as ordinary prose.
+        rendered = str(original_markdownify(content.strip(), arg)).strip()
+        if rendered.startswith('<p>') and rendered.endswith('</p>'):
+            return rendered[3:-4]
+        return rendered
+
     def _store_block(tag_name, content=''):
         placeholder = f"BLOCK_{uuid.uuid4().hex[:10]}_END"
         if tag_name == 'hr':
             block_map[placeholder] = '<hr>'
         else:
-            block_map[placeholder] = f'<{tag_name}>{escape(content.strip())}</{tag_name}>'
+            block_map[placeholder] = f'<{tag_name}>{_render_block_inline(content)}</{tag_name}>'
         return placeholder
 
     def _store_indent(match):
@@ -532,7 +540,7 @@ def safe_markdownify(text, arg='default'):
                 '<div class="answer-outline-item '
                 f'answer-outline-level-{level}" style="--outline-depth:{min(level - 1, 12)}" data-outline-level="{level}">'
                 f'<span class="answer-outline-marker">{escape(marker)}</span>'
-                f'<span class="answer-outline-content">{escape(content.strip())}</span>'
+                f'<span class="answer-outline-content">{_render_block_inline(content)}</span>'
                 '</div>'
             )
         outline_map[placeholder] = '<div class="answer-outline-list">' + ''.join(items) + '</div>'

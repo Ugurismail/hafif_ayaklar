@@ -105,5 +105,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/file_library.js' %}"></script>
+<script src="{% static 'js/file_library.js' %}?v={{ STATIC_ASSET_VERSION }}-csrf2"></script>
 {% endblock %}
