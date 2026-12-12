@@ -3,6 +3,7 @@ Question page/create/delete views.
 """
 
 import re
+from ..answer_drafts import editor_context, publish_answer, render_editor
 from ..reference_history import bind_saved_answer
 from collections import defaultdict
 
@@ -98,12 +99,7 @@ def question_detail(request, slug):
     if request.method == 'POST':
         form = AnswerForm(request.POST)
         if form.is_valid():
-            new_answer = form.save(commit=False)
-            new_answer.user = request.user
-            new_answer.question = question
-            new_answer.save()
-            bind_saved_answer(request, new_answer)
-            Kenarda.objects.filter(user=request.user, question=question, is_sent=False).exclude(draft_source='subquestion').delete()
+            new_answer = publish_answer(request, form, question)
             return redirect('single_answer', slug=question.slug, answer_id=new_answer.id)
     else:
         form = AnswerForm()
@@ -198,16 +194,6 @@ def question_detail(request, slug):
             answer__in=answers_page
         ).values_list('answer_id', flat=True))
 
-    draft_content = None
-    if request.user.is_authenticated:
-        draft_id = request.GET.get('draft_id')
-        if draft_id:
-            try:
-                taslak = Kenarda.objects.exclude(draft_source='subquestion').get(pk=draft_id, user=request.user, question=question)
-                draft_content = taslak.content
-            except Kenarda.DoesNotExist:
-                pass
-
     context = {
         'question': question,
         'form': form,
@@ -226,9 +212,9 @@ def question_detail(request, slug):
         'followed_answer_ids': followed_answer_ids,
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
-        'draft_content': draft_content,
+        **editor_context(request, question),
     }
-    return render(request, 'core/question_detail.html', context)
+    return render_editor(request, 'core/question_detail.html', context)
 
 
 @login_required

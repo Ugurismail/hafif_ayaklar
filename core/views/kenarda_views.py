@@ -12,7 +12,8 @@ from ..reference_history import bind_reference_history
 import re
 
 from django.db import transaction
-from django.db.models import Q
+from django.views.decorators.cache import never_cache
+from ..answer_drafts import answer_drafts, draft_pk
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
@@ -94,6 +95,8 @@ def _save_subquestion_draft(request, data):
 
 
 @login_required
+@never_cache
+@transaction.atomic
 def kenarda_save(request):
     if request.method == "POST":
         try:
@@ -106,12 +109,20 @@ def kenarda_save(request):
         if data.get('draft_source') == 'subquestion':
             return _save_subquestion_draft(request, data)
 
+        for field in ('question_id', 'answer_id', 'draft_id'):
+            if data.get(field) not in (None, '') and draft_pk(data[field]) is None:
+                return JsonResponse({'status': 'fail', 'error': 'Geçersiz taslak numarası.'}, status=400)
+        if (not isinstance(data.get('content'), str) or not isinstance(data.get('title', ''), str)
+                or data.get('draft_source') not in (None, '', 'answer', 'answer_edit', 'starting_question', 'question_from_search')):
+            return JsonResponse({'status': 'fail', 'error': 'Geçersiz taslak.'}, status=400)
         question_id = data.get("question_id")
-        answer_id = data.get("answer_id")  # Var olan yanıt düzenleme taslağı için
+        answer_id = data.get("answer_id")
         content = (data.get("content") or "")
         title = _decode_legacy_js_escapes((data.get("title") or "").strip())  # Yeni başlıklar için başlık metni
         draft_source = data.get("draft_source")  # Taslağın kaynağı
 
+        if len(title) > 200 or (question_id and draft_source in ('starting_question', 'question_from_search')):
+            return JsonResponse({'status': 'fail', 'error': 'Geçersiz başlık.'}, status=400)
         if len(content) > EDITOR_CONTENT_MAX_LENGTH:
             return _content_too_long_response()
 
@@ -133,7 +144,7 @@ def kenarda_save(request):
             try:
                 question = Question.objects.get(id=question_id)
             except Question.DoesNotExist:
-                question = None
+                return JsonResponse({'status': 'fail', 'error': 'Başlık bulunamadı.'}, status=404)
 
         if answer_id:
             try:
@@ -155,21 +166,24 @@ def kenarda_save(request):
         if answer:
             draft_source = "answer_edit"
 
-        # Mevcut taslak var mı?
-        if answer:
-            # Var olan yanıtın düzenleme taslağı
-            existing = Kenarda.objects.filter(user=request.user, answer=answer, is_sent=False).first()
-        elif question:
-            # Soruya yeni yanıt taslağı
-            existing_qs = Kenarda.objects.filter(user=request.user, question=question, answer__isnull=True, is_sent=False)
-            if draft_source:
-                existing_qs = existing_qs.filter(draft_source=draft_source)
+        if draft_source == 'answer_edit' and not answer:
+            return JsonResponse({'status': 'fail', 'error': 'Yanıt bulunamadı.'}, status=404)
+        if question:
+            drafts = answer_drafts(request.user, question, answer).select_for_update()
+            if data.get('draft_id'):
+                existing = drafts.filter(pk=data['draft_id']).first()
+                if not existing:
+                    return JsonResponse({'status': 'fail', 'error': 'Taslak bulunamadı.'}, status=404)
+                if data.get('draft_version') and existing.updated_at.isoformat() != data['draft_version']:
+                    return JsonResponse({'status': 'fail', 'error': 'Taslak başka bir sekmede değişti. Metninizi koruyup son sürümü kontrol edin.'}, status=409)
             else:
-                existing_qs = existing_qs.filter(Q(draft_source__isnull=True) | Q(draft_source=''))
-            existing = existing_qs.first()
+                # New editors explicitly send an empty ID. Older clients omitted it.
+                existing = None if 'draft_id' in data else drafts.first()
         elif title:
-            # Yeni başlık taslağı
-            existing = Kenarda.objects.filter(user=request.user, title=title, question__isnull=True, answer__isnull=True, is_sent=False).first()
+            existing = Kenarda.objects.select_for_update().filter(
+                user=request.user, title=title, draft_source=draft_source,
+                question__isnull=True, answer__isnull=True, is_sent=False,
+            ).first()
         else:
             existing = None
 
@@ -192,12 +206,13 @@ def kenarda_save(request):
                 is_sent=False
             )
         bind_reference_history(request.user, data, draft=existing)
-        return JsonResponse({"status": "ok", "draft_id": existing.pk})
+        return JsonResponse({"status": "ok", "draft_id": existing.pk, "draft_version": existing.updated_at.isoformat()})
     return JsonResponse({"status": "fail", "error": "Yetkisiz veya geçersiz istek"})
 
 
 @require_POST
 @login_required
+@never_cache
 def kenarda_preview(request):
     """
     Render a private, server-side preview of a draft as if it were posted.
@@ -252,16 +267,13 @@ def kenarda_preview(request):
 
 
 @login_required
+@never_cache
 def kenarda_list(request):
     taslaklar = Kenarda.objects.filter(user=request.user, is_sent=False).order_by('-updated_at')
     for taslak in taslaklar:
         if taslak.title:
             decoded_title = _decode_legacy_js_escapes(taslak.title)
-            if decoded_title != taslak.title:
-                taslak.title = decoded_title
-                taslak.save(update_fields=["title", "updated_at"])
-            else:
-                taslak.title = decoded_title
+            taslak.title = decoded_title
     return render(request, 'core/kenarda_list.html', {'taslaklar': taslaklar})
 
 
@@ -278,53 +290,56 @@ def kenarda_sil(request, pk):
 
 @require_POST
 @login_required
+@never_cache
 def kenarda_gonder(request, pk):
     try:
-        taslak = Kenarda.objects.get(pk=pk, user=request.user)
-
-        if taslak.draft_source == 'subquestion':
-            return JsonResponse({
-                'status': 'fail', 'error': 'Alt başlık taslağını düzenleme ekranından yayımlayın.',
-            }, status=400)
-
-        # Taslak bir soruya bağlı mı kontrol et
-        if taslak.question is None:
-            return JsonResponse({"status":"fail", "error": "Taslak bir soruya bağlı değil"}, status=400)
-
-        # Var olan yanıtın düzenleme taslağı mı, yoksa yeni yanıt mı?
-        if taslak.answer:
-            # Var olan yanıtı güncelle
-            answer = taslak.answer
-            create_answer_revision(
-                answer,
-                content=taslak.content,
-                created_by=request.user,
-                source='author_edit',
-                change_summary='Kenarda taslağından düzenleme',
-            )
-        else:
-            # Yeni yanıt oluştur
-            answer = Answer.objects.create(
-                question=taslak.question,
-                answer_text=taslak.content,
-                user=request.user
-            )
-
-        answer.refresh_from_db()
-        bind_reference_history(request.user, {}, answer=answer, prior_draft=taslak)
-        question_slug = taslak.question.slug
-        answer_id = answer.id
-        taslak.delete()
-
-        return JsonResponse({
-            "status": "ok",
-            "question_slug": question_slug,
-            "answer_id": answer_id
-        })
+        return _publish_draft(request, pk)
     except Kenarda.DoesNotExist:
-        return JsonResponse({"status":"fail", "error": "Taslak bulunamadı"}, status=404)
-    except Exception as e:
-        # Log the error for debugging
-        import logging
-        logging.error(f"kenarda_gonder error: {e}")
-        return JsonResponse({"status":"fail", "error": "Bir hata oluştu"}, status=500)
+        return JsonResponse({"status": "fail", "error": "Taslak bulunamadı"}, status=404)
+
+
+@transaction.atomic
+def _publish_draft(request, pk):
+    taslak = Kenarda.objects.select_for_update().get(pk=pk, user=request.user, is_sent=False)
+
+    if taslak.draft_source == 'subquestion':
+        return JsonResponse({
+            'status': 'fail', 'error': 'Alt başlık taslağını düzenleme ekranından yayımlayın.',
+        }, status=400)
+
+    # Taslak bir soruya bağlı mı kontrol et
+    if taslak.question is None:
+        return JsonResponse({"status":"fail", "error": "Taslak bir soruya bağlı değil"}, status=400)
+
+    # Var olan yanıtın düzenleme taslağı mı, yoksa yeni yanıt mı?
+    if taslak.answer:
+        # Var olan yanıtı güncelle
+        answer = taslak.answer
+        if answer.user_id != request.user.pk or answer.question_id != taslak.question_id:
+            raise Kenarda.DoesNotExist
+        create_answer_revision(
+            answer,
+            content=taslak.content,
+            created_by=request.user,
+            source='author_edit',
+            change_summary='Kenarda taslağından düzenleme',
+        )
+    else:
+        # Yeni yanıt oluştur
+        answer = Answer.objects.create(
+            question=taslak.question,
+            answer_text=taslak.content,
+            user=request.user
+        )
+
+    answer.refresh_from_db()
+    bind_reference_history(request.user, {}, answer=answer, prior_draft=taslak)
+    question_slug = taslak.question.slug
+    answer_id = answer.id
+    taslak.delete()
+
+    return JsonResponse({
+        "status": "ok",
+        "question_slug": question_slug,
+        "answer_id": answer_id
+    })

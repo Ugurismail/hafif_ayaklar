@@ -488,6 +488,7 @@
 	              <div class="card-body yanit-card">
 	                <form method="post">
 	                  {% csrf_token %}
+	                  {% include "core/_answer_draft_fields.html" %}
 	                  <div id="kenarda-preview-root" class="mb-2" style="display:none;"></div>
 	                  <div class="btn-toolbar mb-2 yanit-card" role="toolbar">
 	                    <!-- Bold/Italic -->
@@ -1291,6 +1292,8 @@ document.addEventListener('DOMContentLoaded', function() {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
+        draft_id: document.getElementById('answer-draft-id').value,
+        draft_version: document.getElementById('answer-draft-version').value,
         reference_context: document.querySelector('[name="reference_context"]')?.value || '',
         question_id: questionId,
         content: content
@@ -1299,6 +1302,8 @@ document.addEventListener('DOMContentLoaded', function() {
     .then(res => res.json())
     .then(data => {
       if (data.status === 'ok') {
+          document.getElementById('answer-draft-id').value = data.draft_id;
+          document.getElementById('answer-draft-version').value = data.draft_version;
         showToast('Taslak başarıyla kaydedildi!', 'success', 1500);
         flashFeedback();
         if (typeof window.kenardaUpdatePreview === 'function') {

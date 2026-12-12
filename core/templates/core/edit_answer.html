@@ -36,6 +36,7 @@
 	                        {% csrf_token %}
 	                        <div class="form-group mt-3">
 	                        <!-- Araç Çubuğu -->
+	                        {% include "core/_answer_draft_fields.html" %}
 	                        <div id="kenarda-preview-root" class="mb-2" style="display:none;"></div>
 	                        <div class="btn-toolbar mb-2" role="toolbar">
                             <button type="button" class="btn btn-sm btn-outline-theme-secondary format-btn me-2" data-format="bold">
@@ -309,6 +310,8 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
             "X-CSRFToken": "{{ csrf_token }}"
         },
         body: JSON.stringify({
+            draft_id: document.getElementById('answer-draft-id').value,
+            draft_version: document.getElementById('answer-draft-version').value,
             reference_context: document.querySelector('[name="reference_context"]')?.value || '',
             answer_id: {{ answer.id }},  // Var olan yanıtın ID'si
             question_id: {{ answer.question.id }},  // Fallback: bağlam kaybolmasın
@@ -319,6 +322,8 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
     .then(r => r.json())
     .then(data => {
         if (data.status === "ok") {
+            document.getElementById('answer-draft-id').value = data.draft_id;
+            document.getElementById('answer-draft-version').value = data.draft_version;
             if (typeof showToast === 'function') {
                 showToast('Düzenleme taslak olarak kaydedildi!', 'success', 1500);
             } else {

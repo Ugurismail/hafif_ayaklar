@@ -140,7 +140,7 @@ class SubquestionDraftTests(TestCase):
         for route in ('question_detail', 'add_answer'):
             with self.subTest(route=route):
                 ordinary = Kenarda.objects.create(user=self.user, question=self.parent, content='Ordinary')
-                response = self.client.post(reverse(route, args=[self.parent.slug]), {'answer_text': 'Parent entry'})
+                response = self.client.post(reverse(route, args=[self.parent.slug]), {'answer_text': 'Parent entry', 'draft_id': ordinary.pk})
                 self.assertEqual(response.status_code, 302)
                 self.assertTrue(Kenarda.objects.filter(pk=draft.pk).exists())
                 self.assertFalse(Kenarda.objects.filter(pk=ordinary.pk).exists())

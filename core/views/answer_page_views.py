@@ -3,7 +3,9 @@ Answer page/create/edit/delete views.
 """
 
 from collections import defaultdict
-from ..reference_history import bind_saved_answer
+from django.db import transaction
+from django.views.decorators.cache import never_cache
+from ..answer_drafts import editor_context, finish_publication, publish_answer, render_editor
 from urllib.parse import unquote
 
 from django.contrib import messages
@@ -26,7 +28,6 @@ from ..forms import AnswerForm
 from ..models import (
     Answer,
     AnswerFollow,
-    Kenarda,
     Question,
     QuestionFollow,
     QuestionRelationship,
@@ -81,7 +82,6 @@ def expanded_answer_content(request, answer_id):
 
 @login_required
 def add_answer(request, slug):
-    from django.db import transaction
     from ..models import Definition
 
     question = get_object_or_404(Question, slug=slug)
@@ -92,11 +92,7 @@ def add_answer(request, slug):
             with transaction.atomic():
                 question = Question.objects.select_for_update().get(slug=slug)
 
-                answer = form.save(commit=False)
-                answer.question = question
-                answer.user = request.user
-                answer.save()
-                bind_saved_answer(request, answer)
+                answer = publish_answer(request, form, question)
 
                 definition_text = request.POST.get('definition_text', '').strip()
                 if definition_text:
@@ -107,7 +103,6 @@ def add_answer(request, slug):
                         answer=None
                     )
 
-            Kenarda.objects.filter(user=request.user, question=question, is_sent=False).exclude(draft_source='subquestion').delete()
             return redirect('single_answer', slug=question.slug, answer_id=answer.id)
     else:
         form = AnswerForm()
@@ -119,6 +114,7 @@ def add_answer(request, slug):
 
 
 @login_required
+@never_cache
 def edit_answer(request, answer_id):
     all_questions = get_today_questions_queryset()
     answer = get_object_or_404(Answer, id=answer_id, user=request.user)
@@ -134,37 +130,25 @@ def edit_answer(request, answer_id):
         latest_subquestion_date=Max('question__child_relationships__created_at', filter=Q(question__child_relationships__user=request.user))
     ).order_by(F('latest_subquestion_date').desc(nulls_last=True))
 
-    draft_content = None
-    draft_id = request.GET.get('draft_id')
-    if draft_id:
-        try:
-            draft = Kenarda.objects.get(id=draft_id, user=request.user, answer=answer)
-            draft_content = draft.content
-        except Kenarda.DoesNotExist:
-            pass
+    draft = editor_context(request, answer.question, answer)
+    draft_content = draft["draft_content"]
 
     if request.method == 'POST':
         form = AnswerForm(request.POST, instance=answer)
         if form.is_valid():
-            updated_text = form.cleaned_data['answer_text']
-            updated_answer = answer
-            revision, created = create_answer_revision(
-                answer,
-                content=updated_text,
-                created_by=request.user,
-                source='author_edit',
-                change_summary='Yazar düzenlemesi',
-            )
-            if created:
-                updated_answer = revision.answer
-            bind_saved_answer(request, updated_answer)
-
-            if draft_id:
-                try:
-                    draft = Kenarda.objects.get(id=draft_id, user=request.user, answer=answer)
-                    draft.delete()
-                except Kenarda.DoesNotExist:
-                    pass
+            with transaction.atomic():
+                updated_text = form.cleaned_data['answer_text']
+                updated_answer = answer
+                revision, created = create_answer_revision(
+                    answer,
+                    content=updated_text,
+                    created_by=request.user,
+                    source='author_edit',
+                    change_summary='Yazar düzenlemesi',
+                )
+                if created:
+                    updated_answer = revision.answer
+                finish_publication(request, updated_answer, editing=True)
 
             messages.success(request, 'Yanıt başarıyla güncellendi.')
             return redirect('question_detail', slug=answer.question.slug)
@@ -179,7 +163,7 @@ def edit_answer(request, answer_id):
         'answer': answer,
         'all_questions': all_questions,
         'starting_questions': starting_questions,
-        'draft_content': draft_content
+        **draft,
     })
 
 
@@ -235,11 +219,7 @@ def single_answer(request, slug, answer_id):
     if request.method == "POST" and request.user.is_authenticated:
         form = AnswerForm(request.POST)
         if form.is_valid():
-            new_answer = form.save(commit=False)
-            new_answer.question = question
-            new_answer.user = request.user
-            new_answer.save()
-            bind_saved_answer(request, new_answer)
+            new_answer = publish_answer(request, form, question)
             return redirect('single_answer', slug=question.slug, answer_id=new_answer.id)
     else:
         form = AnswerForm() if request.user.is_authenticated else None
@@ -305,16 +285,6 @@ def single_answer(request, slug, answer_id):
         for parent, users in parents_map.items()
     ]
 
-    draft_content = None
-    if request.user.is_authenticated:
-        draft_id = request.GET.get('draft_id')
-        if draft_id:
-            try:
-                taslak = Kenarda.objects.exclude(draft_source='subquestion').get(pk=draft_id, user=request.user, question=question)
-                draft_content = taslak.content
-            except Kenarda.DoesNotExist:
-                pass
-
     context = {
         'question': question,
         'focused_answer': focused_answer,
@@ -327,7 +297,7 @@ def single_answer(request, slug, answer_id):
         'user_has_saved_question': user_has_saved_question,
         'question_save_count': question_save_count,
         'user_is_following_question': user_is_following_question,
-        'draft_content': draft_content,
+        **editor_context(request, question),
         'followed_answer_ids': followed_answer_ids,
         'user_is_following_focused_answer': user_is_following_focused_answer,
         'subquestions_list': subquestions_list,
@@ -339,4 +309,4 @@ def single_answer(request, slug, answer_id):
         'focused_pending_contributors': focused_answer.pending_contributors,
         'focused_rejected_contributors': focused_answer.rejected_contributors,
     }
-    return render(request, 'core/single_answer.html', context)
+    return render_editor(request, 'core/single_answer.html', context)
