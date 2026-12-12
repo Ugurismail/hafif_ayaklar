@@ -80,6 +80,17 @@ Do not deploy until the actual request path is confirmed. Confirm whether Cloudf
 - LOGIN_RATE_LIMIT_PROXY_VERIFIED=True enables enforcement in production.
   Without it, login continues without throttling and `check --deploy` reports core.W010.
 
+For a short preflight on PythonAnywhere, set LOGIN_TRUST_CLOUDFLARE=True
+and keep LOGIN_RATE_LIMIT_PROXY_VERIFIED=False. Reload the web app. Open the
+login page from each test network. Compare the times with the INFO messages
+in the console log (PythonAnywhere error log). Look for `Login proxy check: cloudflare-client`.
+Investigate `invalid-header`, `direct-peer` or `cloudflare-as-visitor` before proceeding.
+These categories show header handling only. They cannot establish origin authenticity
+or prove two visitors have different addresses. Verify origin protection separately.
+Only login page GET requests produce these messages. No counters are written.
+To stop the check, revert the trust setting or complete verification and enable
+enforcement, then reload.
+
 After release approval: configure the verified proxy settings, take the normal
 DB backup, pull, migrate, collectstatic, check/check --deploy, Web Reload. Then
 confirm a normal public/admin login, failed login and logout with a test account;

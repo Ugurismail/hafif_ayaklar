@@ -39,7 +39,11 @@ def _address(value):
     return getattr(address, 'ipv4_mapped', None) or address
 
 
-def client_network(request):
+def _is_cloudflare(address):
+    return any(address in network for network in CLOUDFLARE_NETWORKS)
+
+
+def _client_address(request):
     source = settings.LOGIN_CLIENT_IP_SOURCE
     if source == 'remote_addr':
         address = _address(request.META.get('REMOTE_ADDR'))
@@ -49,12 +53,18 @@ def client_network(request):
     else:
         raise ValueError('Unsupported client address source')
 
-    if any(address in network for network in CLOUDFLARE_NETWORKS):
+    via_cloudflare = _is_cloudflare(address)
+    if via_cloudflare:
         if not settings.LOGIN_TRUST_CLOUDFLARE:
             # Do not accidentally apply a shared budget to an entire CDN edge.
             raise ValueError('Cloudflare proxy trust is not configured')
         address = _address(request.META.get('HTTP_CF_CONNECTING_IP'))
     # Forwarded/CF headers from an untrusted direct peer are deliberately ignored.
+    return address, via_cloudflare
+
+
+def client_network(request):
+    address, _ = _client_address(request)
     if address.version == 6:
         return str(ip_network(f'{address}/64', strict=False))
     return str(address)
@@ -102,12 +112,30 @@ def reserve_login_attempt(request):
     )
 
 
+def _proxy_check(request):
+    """Report only a fixed category, never an IP, header value or account."""
+    try:
+        visitor, via_cloudflare = _client_address(request)
+    except ValueError:
+        return 'invalid-header'
+    if not via_cloudflare:
+        return 'direct-peer'
+    if _is_cloudflare(visitor):
+        return 'cloudflare-as-visitor'
+    return 'cloudflare-client'
+
+
 class LoginRateLimitMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
-        if request.method != 'POST' or request.resolver_match.view_name not in ('login', 'admin:login'):
+        if request.resolver_match.view_name not in ('login', 'admin:login'):
             return None
         if settings.IS_HOSTED and not settings.LOGIN_RATE_LIMIT_PROXY_VERIFIED:
-            # Preserve availability until the actual proxy chain has been confirmed.
+            # Stage trust before enforcement. Observe login page loads only.
+            if (request.method == 'GET' and settings.LOGIN_TRUST_CLOUDFLARE
+                    and settings.LOGIN_CLIENT_IP_SOURCE == 'pythonanywhere'):
+                logger.info('Login proxy check: %s', _proxy_check(request))
+            return None
+        if request.method != 'POST':
             return None
         request.sensitive_post_parameters = ('password',)
         try:

@@ -156,6 +156,35 @@ class LoginRateLimitTests(TestCase):
         self.client.post(reverse('logout'))
         self.assertEqual(LoginRateLimitBucket.objects.count(), 0)
 
+    @override_settings(IS_HOSTED=True, LOGIN_RATE_LIMIT_PROXY_VERIFIED=False,
+                       LOGIN_CLIENT_IP_SOURCE='pythonanywhere', LOGIN_TRUST_CLOUDFLARE=True)
+    def test_staging_records_categories_only_and_never_blocks_login(self):
+        for peer, visitor, expected in (
+            ('172.64.1.1', '203.0.113.5', 'cloudflare-client'),
+            ('172.64.1.1', '2001:db8::1', 'cloudflare-client'),
+            ('172.64.1.1', '172.64.2.1', 'cloudflare-as-visitor'),
+            ('203.0.113.5', '203.0.113.9', 'direct-peer'),
+            ('172.64.1.1', '', 'invalid-header'),
+            ('', 'invalid', 'invalid-header'),
+        ):
+            with self.subTest(expected=expected), self.assertLogs('core.login_rate_limit', 'INFO') as log:
+                response = self.client.get(reverse('login'), secure=True, HTTP_X_REAL_IP=peer,
+                                           HTTP_CF_CONNECTING_IP=visitor)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual([r.getMessage() for r in log.records], [f'Login proxy check: {expected}'])
+
+        with self.assertNoLogs('core.login_rate_limit', 'INFO'):
+            with override_settings(LOGIN_TRUST_CLOUDFLARE=False):
+                self.client.get(reverse('login'), secure=True)
+            with override_settings(LOGIN_RATE_LIMIT_PROXY_VERIFIED=True):
+                self.client.get(reverse('login'), secure=True)
+            response = self.client.post(reverse('login'), secure=True, data={
+                'username': 'limited-user', 'password': self.password,
+            })
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(SESSION_KEY, self.client.session)
+        self.assertFalse(LoginRateLimitBucket.objects.exists())
+
     def test_db_failure_and_missing_ip_do_not_authenticate(self):
         with patch('core.login_rate_limit.consume_bucket', side_effect=OperationalError('synthetic failure')):
             self.assertEqual(self.attempt(password=self.password).status_code, 503)
