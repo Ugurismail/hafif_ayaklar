@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from hashlib import sha256
 from io import StringIO
 from threading import Barrier
 from unittest.mock import patch
@@ -19,6 +20,12 @@ from .login_rate_limit import (
     client_network, consume_bucket,
 )
 from .models import LoginRateLimitBucket
+
+
+TEST_TOKEN = 'ab' * 32
+TEST_DIGEST = sha256(TEST_TOKEN.encode()).hexdigest()
+EDGE = dict(HTTP_X_REAL_IP='172.64.1.1', HTTP_CF_CONNECTING_IP='203.0.113.5',
+            HTTP_X_HAFIF_ORIGIN_TOKEN=TEST_TOKEN)
 
 
 @override_settings(LOGIN_CLIENT_IP_SOURCE='remote_addr', LOGIN_TRUST_CLOUDFLARE=False)
@@ -157,32 +164,77 @@ class LoginRateLimitTests(TestCase):
         self.assertEqual(LoginRateLimitBucket.objects.count(), 0)
 
     @override_settings(IS_HOSTED=True, LOGIN_RATE_LIMIT_PROXY_VERIFIED=False,
-                       LOGIN_CLIENT_IP_SOURCE='pythonanywhere', LOGIN_TRUST_CLOUDFLARE=True)
+                       LOGIN_CLIENT_IP_SOURCE='pythonanywhere', LOGIN_TRUST_CLOUDFLARE=True,
+                       LOGIN_ORIGIN_TOKEN_SHA256=TEST_DIGEST)
     def test_staging_records_categories_only_and_never_blocks_login(self):
-        for peer, visitor, expected in (
-            ('172.64.1.1', '203.0.113.5', 'cloudflare-client'),
-            ('172.64.1.1', '2001:db8::1', 'cloudflare-client'),
-            ('172.64.1.1', '172.64.2.1', 'cloudflare-as-visitor'),
-            ('203.0.113.5', '203.0.113.9', 'direct-peer'),
-            ('172.64.1.1', '', 'invalid-header'),
-            ('', 'invalid', 'invalid-header'),
+        for changes, expected in (
+            ({}, 'origin-verified'),
+            ({'HTTP_CF_CONNECTING_IP': '2001:db8::1'}, 'origin-verified'),
+            ({'HTTP_CF_CONNECTING_IP': '172.64.2.1'}, 'cloudflare-as-visitor'),
+            ({'HTTP_X_REAL_IP': '203.0.113.5'}, 'direct-peer'),
+            ({'HTTP_CF_CONNECTING_IP': ''}, 'invalid-header'),
+            ({'HTTP_X_REAL_IP': ''}, 'invalid-header'),
+            ({'HTTP_X_HAFIF_ORIGIN_TOKEN': ''}, 'origin-missing'),
+            ({'HTTP_X_HAFIF_ORIGIN_TOKEN': 'b' * 64}, 'origin-invalid'),
+            ({'HTTP_X_HAFIF_ORIGIN_TOKEN': TEST_TOKEN + ',' + TEST_TOKEN}, 'origin-invalid'),
+            ({'HTTP_X_HAFIF_ORIGIN_TOKEN': 'ü' * 64}, 'origin-invalid'),
         ):
             with self.subTest(expected=expected), self.assertLogs('core.login_rate_limit', 'INFO') as log:
-                response = self.client.get(reverse('login'), secure=True, HTTP_X_REAL_IP=peer,
-                                           HTTP_CF_CONNECTING_IP=visitor)
+                response = self.client.get(reverse('login'), secure=True, **{**EDGE, **changes})
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual([r.getMessage() for r in log.records], [f'Login proxy check: {expected}'])
+                self.assertEqual([r.getMessage() for r in log.records], [f'Login origin check: login GET {expected}'])
 
+        with self.assertLogs('core.login_rate_limit', 'INFO') as log:
+            self.client.get(reverse('admin:login'), secure=True, **EDGE)
+            response = self.attempt(password=self.password, secure=True, HTTP_X_REAL_IP='172.64.1.1')
+            self.assertEqual(response.status_code, 302)
+            self.assertIn(SESSION_KEY, self.client.session)
+            self.assertEqual([r.getMessage() for r in log.records], [
+                'Login origin check: admin:login GET origin-verified',
+                'Login origin check: login POST origin-missing',
+            ])
         with self.assertNoLogs('core.login_rate_limit', 'INFO'):
             with override_settings(LOGIN_TRUST_CLOUDFLARE=False):
                 self.client.get(reverse('login'), secure=True)
             with override_settings(LOGIN_RATE_LIMIT_PROXY_VERIFIED=True):
                 self.client.get(reverse('login'), secure=True)
-            response = self.client.post(reverse('login'), secure=True, data={
-                'username': 'limited-user', 'password': self.password,
-            })
-            self.assertEqual(response.status_code, 302)
-            self.assertIn(SESSION_KEY, self.client.session)
+        self.assertFalse(LoginRateLimitBucket.objects.exists())
+
+    @override_settings(IS_HOSTED=True, LOGIN_RATE_LIMIT_PROXY_VERIFIED=True,
+                       LOGIN_CLIENT_IP_SOURCE='pythonanywhere', LOGIN_TRUST_CLOUDFLARE=True,
+                       LOGIN_ORIGIN_TOKEN_SHA256=TEST_DIGEST)
+    def test_origin_required_before_enforcement_for_both_forms(self):
+        for name in ('login', 'admin:login'):
+            for changes in ({'HTTP_X_REAL_IP': '203.0.113.8'}, {'HTTP_X_HAFIF_ORIGIN_TOKEN': ''},
+                            {'HTTP_X_HAFIF_ORIGIN_TOKEN': '0' * 64}, {'HTTP_CF_CONNECTING_IP': '172.64.1.7'},
+                            {'secure': False}):
+                with self.subTest(name=name, changes=list(changes)), self.assertLogs('core.login_rate_limit') as log:
+                    response = self.attempt(url=reverse(name), password=self.password,
+                                            **{**EDGE, 'secure': True, **changes})
+                    self.assertEqual(response.status_code, 503)
+                    self.assertNotIn(SESSION_KEY, self.client.session)
+                    self.assertNotIn(TEST_TOKEN, str(log.output))
+                    self.assertNotIn('203.0.113.', str(log.output))
+        self.assertFalse(LoginRateLimitBucket.objects.exists())
+        self.assertEqual(check_login_rate_limit(None), [])
+        for name in ('login', 'admin:login', 'login'):
+            self.assertEqual(self.attempt(url=reverse(name), secure=True, **EDGE).status_code, 200)
+        self.assertEqual(self.attempt(secure=True, **EDGE).status_code, 429)
+        other = {**EDGE, 'HTTP_CF_CONNECTING_IP': '2001:db8::5'}
+        self.assertEqual(self.attempt(password=self.password, secure=True, **other).status_code, 302)
+
+    @override_settings(IS_HOSTED=True, LOGIN_CLIENT_IP_SOURCE='pythonanywhere', LOGIN_TRUST_CLOUDFLARE=True)
+    def test_missing_digest_prevents_enforcement_and_fails_closed(self):
+        with override_settings(LOGIN_RATE_LIMIT_PROXY_VERIFIED=False, LOGIN_ORIGIN_TOKEN_SHA256=''):
+            self.assertEqual(check_login_rate_limit(None), [])
+            with self.assertLogs('core.login_rate_limit') as log:
+                self.assertEqual(self.client.get(reverse('login'), secure=True, **EDGE).status_code, 200)
+                self.assertIn('origin-unconfigured', log.output[0])
+        for digest in ('', 'bad', 'ü' * 64):
+            with override_settings(LOGIN_RATE_LIMIT_PROXY_VERIFIED=True, LOGIN_ORIGIN_TOKEN_SHA256=digest):
+                self.assertEqual([e.id for e in check_login_rate_limit(None)], ['core.E013'])
+                with self.assertLogs('core.login_rate_limit', 'ERROR'):
+                    self.assertEqual(self.attempt(password=self.password, secure=True, **EDGE).status_code, 503)
         self.assertFalse(LoginRateLimitBucket.objects.exists())
 
     def test_db_failure_and_missing_ip_do_not_authenticate(self):

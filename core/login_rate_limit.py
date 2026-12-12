@@ -2,9 +2,12 @@
 
 from datetime import timedelta
 from ipaddress import ip_address, ip_network
+import hashlib
+import hmac
 import json
 import logging
 import math
+import re
 import unicodedata
 
 from django.conf import settings
@@ -43,6 +46,32 @@ def _is_cloudflare(address):
     return any(address in network for network in CLOUDFLARE_NETWORKS)
 
 
+_HEX64 = re.compile(r'[0-9a-f]{64}')
+
+
+class _OriginError(ValueError):
+    # Only fixed categories may be used here. Never include request data.
+    pass
+
+
+def _verify_origin(request, via_cloudflare):
+    if not via_cloudflare:
+        raise _OriginError('direct-peer')
+    if not request.is_secure():
+        raise _OriginError('insecure-origin')
+    expected = settings.LOGIN_ORIGIN_TOKEN_SHA256
+    if not _HEX64.fullmatch(expected):
+        raise _OriginError('origin-unconfigured')
+    token = request.META.get('HTTP_X_HAFIF_ORIGIN_TOKEN')
+    if not token:
+        raise _OriginError('origin-missing')
+    if not isinstance(token, str) or not _HEX64.fullmatch(token):
+        raise _OriginError('origin-invalid')
+    digest = hashlib.sha256(token.encode('ascii')).hexdigest()
+    if not hmac.compare_digest(digest, expected):
+        raise _OriginError('origin-invalid')
+
+
 def _client_address(request):
     source = settings.LOGIN_CLIENT_IP_SOURCE
     if source == 'remote_addr':
@@ -54,17 +83,23 @@ def _client_address(request):
         raise ValueError('Unsupported client address source')
 
     via_cloudflare = _is_cloudflare(address)
+    # Cloudflare ranges are shared. Authenticate the site's header before
+    # considering the visitor address, including during the non-blocking probe.
+    if settings.IS_HOSTED and settings.LOGIN_TRUST_CLOUDFLARE:
+        _verify_origin(request, via_cloudflare)
     if via_cloudflare:
         if not settings.LOGIN_TRUST_CLOUDFLARE:
             # Do not accidentally apply a shared budget to an entire CDN edge.
             raise ValueError('Cloudflare proxy trust is not configured')
         address = _address(request.META.get('HTTP_CF_CONNECTING_IP'))
-    # Forwarded/CF headers from an untrusted direct peer are deliberately ignored.
-    return address, via_cloudflare
+        if settings.IS_HOSTED and _is_cloudflare(address):
+            raise _OriginError('cloudflare-as-visitor')
+    # In direct mode forwarded headers are deliberately ignored.
+    return address
 
 
 def client_network(request):
-    address, _ = _client_address(request)
+    address = _client_address(request)
     if address.version == 6:
         return str(ip_network(f'{address}/64', strict=False))
     return str(address)
@@ -115,14 +150,12 @@ def reserve_login_attempt(request):
 def _proxy_check(request):
     """Report only a fixed category, never an IP, header value or account."""
     try:
-        visitor, via_cloudflare = _client_address(request)
+        _client_address(request)
+    except _OriginError as exc:
+        return str(exc)
     except ValueError:
         return 'invalid-header'
-    if not via_cloudflare:
-        return 'direct-peer'
-    if _is_cloudflare(visitor):
-        return 'cloudflare-as-visitor'
-    return 'cloudflare-client'
+    return 'origin-verified'
 
 
 class LoginRateLimitMiddleware(MiddlewareMixin):
@@ -130,10 +163,12 @@ class LoginRateLimitMiddleware(MiddlewareMixin):
         if request.resolver_match.view_name not in ('login', 'admin:login'):
             return None
         if settings.IS_HOSTED and not settings.LOGIN_RATE_LIMIT_PROXY_VERIFIED:
-            # Stage trust before enforcement. Observe login page loads only.
-            if (request.method == 'GET' and settings.LOGIN_TRUST_CLOUDFLARE
+            # Observe both page loads and CSRF-accepted form submissions, without
+            # reading submitted credentials or reserving a counter.
+            if (request.method in ('GET', 'POST') and settings.LOGIN_TRUST_CLOUDFLARE
                     and settings.LOGIN_CLIENT_IP_SOURCE == 'pythonanywhere'):
-                logger.info('Login proxy check: %s', _proxy_check(request))
+                logger.info('Login origin check: %s %s %s', request.resolver_match.view_name,
+                            request.method, _proxy_check(request))
             return None
         if request.method != 'POST':
             return None
@@ -169,6 +204,11 @@ def check_login_rate_limit(app_configs, **kwargs):
         value = getattr(settings, name)
         if type(value) is not int or value < 1:
             errors.append(Error(f'{name} must be a positive integer.', id='core.E011'))
+    if (settings.IS_HOSTED and settings.LOGIN_TRUST_CLOUDFLARE
+            and (settings.LOGIN_RATE_LIMIT_PROXY_VERIFIED or settings.LOGIN_ORIGIN_TOKEN_SHA256)
+            and not _HEX64.fullmatch(settings.LOGIN_ORIGIN_TOKEN_SHA256)):
+        errors.append(Error('Configure a valid LOGIN_ORIGIN_TOKEN_SHA256 before enabling Cloudflare login limits.',
+                            id='core.E013'))
     middleware = settings.MIDDLEWARE
     csrf = 'django.middleware.csrf.CsrfViewMiddleware'
     limiter = 'core.login_rate_limit.LoginRateLimitMiddleware'
