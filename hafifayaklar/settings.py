@@ -1,6 +1,8 @@
 
 from pathlib import Path
 import os
+import secrets
+from django.core.exceptions import ImproperlyConfigured
 import dj_database_url
 from dotenv import load_dotenv
 
@@ -10,17 +12,31 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
 
-SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'django-insecure-4m3!p5t!fy=$22i7m==v!z$d#4-yq33=*1u_^e^=@cot@+9q))')
+# Retain the PythonAnywhere default for existing installations.
+_environment = os.environ.get('DJANGO_ENV', '').strip().lower()
+if _environment not in ('', 'local', 'production'):
+    raise ImproperlyConfigured('DJANGO_ENV must be local or production.')
+IS_HOSTED = (_environment == 'production' if _environment
+             else os.environ.get('HOME', '').startswith('/home/'))
 
-IS_HOSTED = os.environ.get('HOME', '').startswith('/home/')
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', '').strip()
+if IS_HOSTED and (len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY.startswith('django-insecure-')):
+    raise ImproperlyConfigured('Set a strong private DJANGO_SECRET_KEY before starting production.')
+if not SECRET_KEY or SECRET_KEY == 'your-secret-key-here':
+    # An unconfigured development checkout must never use a shared signing key.
+    SECRET_KEY = secrets.token_urlsafe(64)
 
-# Default DEBUG to False everywhere (so error pages render locally too).
-# To enable debug explicitly, set `DJANGO_DEBUG=True` (or `DEBUG=True` for backwards-compat).
-_debug_env = os.environ.get('DJANGO_DEBUG', os.environ.get('DEBUG'))
-if _debug_env is None:
-    DEBUG = False
-else:
-    DEBUG = str(_debug_env).lower() in ('1', 'true', 'yes', 'on')
+_debug_env = os.environ.get('DJANGO_DEBUG', os.environ.get('DEBUG', ''))
+DEBUG = not IS_HOSTED and _debug_env.lower() in ('1', 'true', 'yes', 'on')
+
+LOGIN_CLIENT_IP_SOURCE = os.environ.get(
+    'LOGIN_CLIENT_IP_SOURCE', 'pythonanywhere' if IS_HOSTED else 'remote_addr',
+)
+LOGIN_TRUST_CLOUDFLARE = os.environ.get('LOGIN_TRUST_CLOUDFLARE', '').lower() == 'true'
+LOGIN_RATE_LIMIT_PROXY_VERIFIED = os.environ.get('LOGIN_RATE_LIMIT_PROXY_VERIFIED', '').lower() == 'true'
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
+LOGIN_RATE_LIMIT_PER_IP = 60
+LOGIN_RATE_LIMIT_PER_ACCOUNT_IP = 10
 
 # Static asset cache-busting version (keep stable so browser caching works).
 # Bump this (or set env var) when you deploy new static files.
@@ -60,7 +76,6 @@ if IS_HOSTED:
     SESSION_COOKIE_HTTPONLY = True
     X_FRAME_OPTIONS = 'DENY'
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    SECURE_BROWSER_XSS_FILTER = True
 # Application definition
 
 INSTALLED_APPS = [
@@ -107,6 +122,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'core.login_rate_limit.LoginRateLimitMiddleware',
     'core.middleware.LastSeenMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -137,20 +153,8 @@ TEMPLATES = [
 WSGI_APPLICATION = 'hafifayaklar.wsgi.application'
 
 DATABASE_URL = os.environ.get('DATABASE_URL')
-
-# if DATABASE_URL:
-#     DATABASES = {
-#         'default': dj_database_url.config(default=DATABASE_URL)
-#     }
-# else:
-#     DATABASES = {
-#         'default': {
-#             'ENGINE': 'django.db.backends.sqlite3',
-#             'NAME': BASE_DIR / 'db.sqlite3',
-#         }
-#     }
-import os
-DATABASE_URL = os.environ.get('DATABASE_URL')
+if IS_HOSTED and not DATABASE_URL:
+    raise ImproperlyConfigured('Set DATABASE_URL before starting production.')
 
 if DATABASE_URL:
     DATABASES = {
@@ -194,7 +198,6 @@ LANGUAGE_CODE = 'tr'
 TIME_ZONE = 'Europe/Istanbul'
 
 USE_I18N = True
-USE_L10N = True
 USE_TZ = True
 
 

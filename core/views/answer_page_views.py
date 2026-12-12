@@ -3,20 +3,20 @@ Answer page/create/edit/delete views.
 """
 
 from collections import defaultdict
-from django.db import transaction
-from django.views.decorators.cache import never_cache
-from ..answer_drafts import editor_context, finish_publication, publish_answer, render_editor
-from urllib.parse import unquote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import Count, F, Max, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_safe
 
+from ..answer_drafts import editor_context, finish_publication, publish_answer, render_editor
+from ..redirects import local_return_url
 from ..answer_git import (
     attach_answer_revision_metadata,
     create_answer_revision,
@@ -170,20 +170,14 @@ def edit_answer(request, answer_id):
 @login_required
 def delete_answer(request, answer_id):
     answer = get_object_or_404(Answer, id=answer_id, user=request.user)
-    next_url = request.GET.get('next', '')
+    next_url = local_return_url(request, request.GET.get('next'))
 
     if request.method == 'POST':
         question_slug = answer.question.slug
         answer.delete()
         if not Question.objects.filter(slug=question_slug).exists():
             return redirect('user_homepage')
-        if next_url:
-            return redirect(unquote(next_url))
-        return redirect('user_homepage')
-    else:
-        if next_url:
-            return redirect(unquote(next_url))
-        return redirect('user_homepage')
+    return redirect(next_url)
 
 
 def single_answer(request, slug, answer_id):

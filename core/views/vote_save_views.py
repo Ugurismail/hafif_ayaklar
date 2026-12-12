@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from ..redirects import local_return_url
 from ..content_targets import owned_collections, public_content_target
 from ..models import Vote, SavedCollection, SavedCollectionItem, SavedItem, PinnedEntry, Answer, Question, Notification
 
@@ -185,12 +186,12 @@ def pin_entry(request, answer_id):
         answer = get_object_or_404(Answer, id=answer_id)
         if answer.user_id != user.id:
             messages.error(request, 'Sadece kendi girdini profiline sabitleyebilirsin.')
-            return redirect(request.META.get('HTTP_REFERER', 'user_homepage'))
+            return redirect(local_return_url(request, request.META.get('HTTP_REFERER')))
         # Mevcut sabitlenmiş girdiyi kaldır
         PinnedEntry.objects.filter(user=user).delete()
         # Yeni girdiyi sabitle
         PinnedEntry.objects.create(user=user, answer=answer)
-    return redirect(request.META.get('HTTP_REFERER', 'user_homepage'))
+    return redirect(local_return_url(request, request.META.get('HTTP_REFERER')))
 
 
 @login_required
@@ -198,4 +199,4 @@ def unpin_entry(request):
     if request.method == 'POST':
         user = request.user
         PinnedEntry.objects.filter(user=user).delete()
-    return redirect(request.META.get('HTTP_REFERER', 'user_homepage'))
+    return redirect(local_return_url(request, request.META.get('HTTP_REFERER')))

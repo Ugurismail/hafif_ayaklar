@@ -73,3 +73,25 @@ concurrency tests against the live PythonAnywhere database.
 This resolves the local general-test execution blocker. It does not establish
 production MySQL concurrency behavior, Google's indexing decisions, or
 deployment completion. No main merge or push was performed.
+
+## macOS and emoji extraction in PDF tests
+
+If Fontconfig selects Apple's LastResort or color emoji fallback, PDFium may
+miss the emoji and trigger the slower compatibility check. To run with the
+fonts shipped in this repository, from the root of an isolated test checkout
+with its own dependencies and a disposable database, use
+
+```sh
+fontdir=$(mktemp -d)
+cat > "$fontdir/fonts.conf" <<EOF
+<?xml version="1.0"?>
+<fontconfig>
+ <dir>$PWD/static/fonts</dir>
+ <cachedir>$fontdir/cache</cachedir>
+</fontconfig>
+EOF
+FONTCONFIG_FILE="$fontdir/fonts.conf" DATABASE_URL=sqlite:///:memory: python manage.py test
+```
+
+This setting is local to the test command. It does not change production font
+selection, note verification or fallback behavior.

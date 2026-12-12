@@ -17,7 +17,9 @@ from PIL import Image, UnidentifiedImageError
 from ..forms import LibraryFileForm
 from ..models import LibraryFile
 
-ALLOWED_EDITOR_IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
+ALLOWED_EDITOR_IMAGE_EXTENSIONS = {
+    '.jpg': 'JPEG', '.jpeg': 'JPEG', '.png': 'PNG', '.gif': 'GIF', '.webp': 'WEBP',
+}
 ALLOWED_EDITOR_IMAGE_MIME_TYPES = {'image/jpeg', 'image/png', 'image/gif', 'image/webp'}
 MAX_EDITOR_IMAGE_SIZE = 5 * 1024 * 1024
 
@@ -70,9 +72,11 @@ def upload_editor_image(request):
     try:
         image_file.seek(0)
         with Image.open(image_file) as img:
+            if img.format != ALLOWED_EDITOR_IMAGE_EXTENSIONS[extension]:
+                return JsonResponse({'error': 'Görsel biçimi ile uzantı uyuşmuyor.'}, status=400)
             img.verify()
         image_file.seek(0)
-    except (UnidentifiedImageError, OSError):
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, SyntaxError, ValueError):
         return JsonResponse({'error': 'Gecersiz gorsel dosyasi.'}, status=400)
 
     subdir = now().strftime('editor_images/%Y/%m')

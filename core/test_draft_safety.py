@@ -109,3 +109,15 @@ class DraftSafetyTests(TestCase):
             for url in (self.urls[0], self.urls[2]):
                 response = self.client.get(url, {'draft_id': self.new.pk})
                 self.assertNotContains(response, self.new.content)
+
+    def test_list_cannot_delete_or_send_a_newer_version(self):
+        version = self.new.updated_at.isoformat()
+        self.assertContains(self.client.get(reverse('kenarda_list')), f'data-version="{version}"')
+        self.new.content = 'Özel, son sürüm'
+        self.new.save()
+        for route in ('kenarda_sil', 'kenarda_gonder'):
+            response = self.client.post(reverse(route, args=[self.new.pk]), {'draft_version': version})
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(Answer.objects.count(), 1)
+            self.new.refresh_from_db()
+            self.assertEqual(self.new.content, 'Özel, son sürüm')

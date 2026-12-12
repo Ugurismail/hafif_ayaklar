@@ -1975,3 +1975,10 @@ def ensure_answer_revision_on_create(sender, instance, created, **kwargs):
     from .answer_git import ensure_initial_revision
 
     ensure_initial_revision(instance)
+
+
+class LoginRateLimitBucket(models.Model):
+    # HMAC identities, never raw IPs, usernames or passwords.
+    key = models.CharField(max_length=64, primary_key=True)
+    attempts = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField(db_index=True)

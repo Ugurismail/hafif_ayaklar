@@ -3,7 +3,7 @@ Question page/create/delete views.
 """
 
 import re
-from ..answer_drafts import editor_context, publish_answer, render_editor
+from ..answer_drafts import draft_pk, editor_context, publish_answer, render_editor
 from ..reference_history import bind_saved_answer
 from collections import defaultdict
 
@@ -17,6 +17,7 @@ from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
 
 from ..answer_git import attach_answer_revision_metadata
 from ..forms import AnswerForm, QuestionForm, StartingQuestionForm
@@ -263,6 +264,7 @@ def add_question(request):
 
 @login_required
 @transaction.atomic
+@never_cache
 def add_subquestion(request, slug):
     parent_question = get_object_or_404(Question, slug=slug)
     all_questions = get_today_questions_queryset()
@@ -370,6 +372,7 @@ def delete_question_and_subquestions(question):
     question.delete()
 
 
+@never_cache
 def add_question_from_search(request):
     all_questions = get_today_questions_queryset()
     query = _decode_legacy_js_escapes(request.GET.get('q', '').strip())
@@ -381,7 +384,10 @@ def add_question_from_search(request):
     draft_id = request.GET.get('draft_id')
     if draft_id:
         try:
-            taslak = Kenarda.objects.get(pk=draft_id, user=request.user)
+            taslak = Kenarda.objects.get(
+                Q(draft_source='question_from_search') | Q(draft_source__isnull=True) | Q(draft_source=''),
+                pk=draft_pk(draft_id), user=request.user, is_sent=False, question=None, answer=None,
+            )
             draft_content = taslak.content
             if not query and taslak.title:
                 query = _decode_legacy_js_escapes(taslak.title)
@@ -442,6 +448,7 @@ def bkz_view(request, query):
 
 
 @login_required
+@never_cache
 def add_starting_question(request):
     all_questions = get_today_questions_queryset()
     if request.method == 'POST':
@@ -485,7 +492,10 @@ def add_starting_question(request):
     draft_id = request.GET.get('draft_id')
     if draft_id:
         try:
-            taslak = Kenarda.objects.get(pk=draft_id, user=request.user)
+            taslak = Kenarda.objects.get(
+                Q(draft_source='starting_question') | Q(draft_source__isnull=True) | Q(draft_source=''),
+                pk=draft_pk(draft_id), user=request.user, is_sent=False, question=None, answer=None,
+            )
             draft_title = taslak.title
             draft_content = taslak.content
         except Kenarda.DoesNotExist:

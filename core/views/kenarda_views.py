@@ -269,19 +269,27 @@ def kenarda_preview(request):
 @login_required
 @never_cache
 def kenarda_list(request):
-    taslaklar = Kenarda.objects.filter(user=request.user, is_sent=False).order_by('-updated_at')
+    taslaklar = Kenarda.objects.filter(user=request.user, is_sent=False).select_related('question', 'answer').order_by('-updated_at')
     for taslak in taslaklar:
         if taslak.title:
-            decoded_title = _decode_legacy_js_escapes(taslak.title)
-            taslak.title = decoded_title
+            taslak.title = _decode_legacy_js_escapes(taslak.title)
     return render(request, 'core/kenarda_list.html', {'taslaklar': taslaklar})
+
+
+def _draft_conflict(request, draft):
+    version = request.POST.get('draft_version')
+    if version and version != draft.updated_at.isoformat():
+        return JsonResponse({'status': 'fail', 'error': 'Taslak değişti. Sayfayı yenileyip tekrar deneyin.'}, status=409)
 
 
 @require_POST
 @login_required
+@transaction.atomic
 def kenarda_sil(request, pk):
     try:
-        taslak = Kenarda.objects.get(pk=pk, user=request.user)
+        taslak = Kenarda.objects.select_for_update().get(pk=pk, user=request.user, is_sent=False)
+        if conflict := _draft_conflict(request, taslak):
+            return conflict
         taslak.delete()
         return JsonResponse({"status":"ok"})
     except Kenarda.DoesNotExist:
@@ -301,6 +309,9 @@ def kenarda_gonder(request, pk):
 @transaction.atomic
 def _publish_draft(request, pk):
     taslak = Kenarda.objects.select_for_update().get(pk=pk, user=request.user, is_sent=False)
+
+    if conflict := _draft_conflict(request, taslak):
+        return conflict
 
     if taslak.draft_source == 'subquestion':
         return JsonResponse({

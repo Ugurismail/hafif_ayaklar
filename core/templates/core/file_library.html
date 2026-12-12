@@ -46,6 +46,7 @@
           <div class="col-12 col-md-6">
             <label class="form-label">Dosya</label>
             {{ form.file }}
+            <div class="form-text">Belge, görsel, medya ve arşiv dosyaları yükleyebilirsiniz. HTML, SVG ve betik dosyaları kabul edilmez.</div>
             {% for error in form.file.errors %}
               <div class="text-danger small">{{ error }}</div>
             {% endfor %}

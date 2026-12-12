@@ -120,6 +120,8 @@ class HostedSecuritySettingsTests(SimpleTestCase):
         environment = os.environ.copy()
         environment.update({
             "HOME": "/home/test-user",
+            "DJANGO_ENV": "",
+            "DATABASE_URL": "sqlite:///:memory:",
             "DJANGO_DEBUG": "True",
             "DEBUG": "True",
             "DJANGO_SECRET_KEY": "test-only-security-key-0123456789-abcdefghijklmnopqrstuvwxyz",

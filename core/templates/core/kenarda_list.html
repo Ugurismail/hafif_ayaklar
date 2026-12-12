@@ -14,7 +14,7 @@
     <div class="row g-4">
       {% for t in taslaklar %}
         <div class="col-12 col-md-6 col-lg-4">
-          <div class="card kenarda-card h-100 border-0 shadow-sm">
+          <div class="card kenarda-card h-100 border-0 shadow-sm" data-version="{{ t.updated_at.isoformat }}">
             <div class="card-body d-flex flex-column">
               <div class="d-flex align-items-start mb-3">
                 <div class="flex-grow-1">
@@ -199,6 +199,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   let currentTaslakId = null;
+  let currentVersion = null;
 
   function decodeLegacyEscapes(value) {
     if (!value || value.indexOf('\\') === -1) return value || '';
@@ -257,6 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.sil-btn').forEach(function(btn) {
     btn.onclick = function() {
       currentTaslakId = btn.getAttribute('data-taslak-id');
+      currentVersion = btn.closest('.kenarda-card').dataset.version;
       const deleteModal = new bootstrap.Modal(document.getElementById('deleteConfirmModal'));
       deleteModal.show();
     }
@@ -268,6 +270,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     fetch("/kenarda/sil/" + currentTaslakId + "/", {
       method: "POST",
+      body: new URLSearchParams({draft_version: currentVersion}),
       headers: {'X-CSRFToken': '{{ csrf_token }}'},
     })
     .then(r => r.json()).then(data => {
@@ -278,7 +281,7 @@ document.addEventListener('DOMContentLoaded', function() {
         showToast('Taslak başarıyla silindi!', 'success', 1500);
         setTimeout(() => location.reload(), 1500);
       } else {
-        showToast('Taslak silinemedi!', 'error', 4000);
+        showToast(data.error || 'Taslak silinemedi!', 'error', 4000);
       }
     })
     .catch(err => {
@@ -292,6 +295,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.gonder-btn').forEach(function(btn) {
     btn.onclick = function() {
       currentTaslakId = btn.getAttribute('data-taslak-id');
+      currentVersion = btn.closest('.kenarda-card').dataset.version;
       const sendModal = new bootstrap.Modal(document.getElementById('sendConfirmModal'));
       sendModal.show();
     }
@@ -303,6 +307,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     fetch("/kenarda/gonder/" + currentTaslakId + "/", {
       method: "POST",
+      body: new URLSearchParams({draft_version: currentVersion}),
       headers: {'X-CSRFToken': '{{ csrf_token }}'},
     })
     .then(r => r.json()).then(data => {
@@ -316,7 +321,7 @@ document.addEventListener('DOMContentLoaded', function() {
           window.location.href = "/" + data.question_slug + "/#answer-" + data.answer_id;
         }, 1000);
       } else {
-        showToast('Yanıt gönderilemedi!', 'error', 4000);
+        showToast(data.error || 'Yanıt gönderilemedi!', 'error', 4000);
       }
     })
     .catch(err => {

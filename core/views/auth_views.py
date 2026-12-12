@@ -25,6 +25,8 @@ from ..forms import SignupForm, LoginForm, InvitationForm
 from ..invitations import issue_invitation
 
 
+@sensitive_post_parameters('password1', 'password2', 'invitation_code')
+@never_cache
 def signup(request):
     if request.method == 'POST':
         form = SignupForm(request.POST)

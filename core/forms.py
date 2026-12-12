@@ -8,6 +8,7 @@ from django.utils import timezone
 import datetime
 from django.core.exceptions import ValidationError
 
+from .validators import validate_library_file
 from .content_limits import EDITOR_CONTENT_MAX_LENGTH
 from .invitations import MAX_INVITATION_GRANT
 
@@ -359,6 +360,9 @@ class DelphoiProphecyForm(forms.Form):
 
 
 class LibraryFileForm(forms.ModelForm):
+    def clean_file(self):
+        return validate_library_file(self.cleaned_data['file'])
+
     class Meta:
         model = LibraryFile
         fields = ['title', 'description', 'file']
