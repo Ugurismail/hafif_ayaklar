@@ -2,23 +2,21 @@
 
 import random
 from collections import Counter
-from datetime import timedelta
 from itertools import chain
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db.models import Q, Count, Max, F
-from django.db.models.functions import TruncWeek, TruncMonth
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
-from django.utils.timezone import now
+from ..visitor_statistics import visitor_report
 
 from ..answer_git import attach_answer_revision_metadata, render_answer_content_html
 from ..content_link_preload import preload_content_links
-from ..models import Answer, DailyVisitor, Question, QuestionRelationship, Reference, StartingQuestion, UserProfile, VisitSession, Vote
+from ..models import Answer, Question, QuestionRelationship, Reference, StartingQuestion, UserProfile, Vote
 from ..querysets import get_active_left_frame_pin_q, get_today_questions_queryset
 from ..left_frame import left_frame_context
 from ..services import VoteSaveService
@@ -151,80 +149,7 @@ def user_homepage(request):
 
 @login_required
 def site_statistics(request):
-    today = now().date()
     active_tab = request.GET.get('tab', 'word-analysis')
-
-    today_unique_visitors = DailyVisitor.objects.filter(date=today).count()
-    today_visit_sessions = VisitSession.objects.filter(date=today).count()
-
-    visitor_range_options = [
-        ('7d', 'Son 7 Gün'),
-        ('30d', 'Son 30 Gün'),
-        ('90d', 'Son 90 Gün'),
-        ('365d', 'Son 365 Gün'),
-        ('all', 'Tüm Zamanlar'),
-    ]
-    visitor_group_options = [
-        ('day', 'Günlük'),
-        ('week', 'Haftalık'),
-        ('month', 'Aylık'),
-    ]
-
-    visitor_range_days = {
-        '7d': 7,
-        '30d': 30,
-        '90d': 90,
-        '365d': 365,
-        'all': None,
-    }
-
-    selected_visitor_range = request.GET.get('visitor_range', '30d')
-    if selected_visitor_range not in visitor_range_days:
-        selected_visitor_range = '30d'
-
-    selected_visitor_group = request.GET.get('visitor_group', 'day')
-    if selected_visitor_group not in {'day', 'week', 'month'}:
-        selected_visitor_group = 'day'
-
-    visitor_qs = DailyVisitor.objects.all()
-    selected_days = visitor_range_days[selected_visitor_range]
-    if selected_days:
-        start_date = today - timedelta(days=selected_days - 1)
-        visitor_qs = visitor_qs.filter(date__gte=start_date)
-
-    visitor_labels = []
-    visitor_values = []
-    if selected_visitor_group == 'day':
-        visitor_rows = visitor_qs.values('date').annotate(unique_visitors=Count('visitor_hash')).order_by('date')
-        for row in visitor_rows:
-            visitor_labels.append(row['date'].strftime('%d.%m.%Y'))
-            visitor_values.append(row['unique_visitors'])
-    elif selected_visitor_group == 'week':
-        visitor_rows = visitor_qs.annotate(period=TruncWeek('date')).values('period').annotate(
-            unique_visitors=Count('visitor_hash')
-        ).order_by('period')
-        for row in visitor_rows:
-            period = row['period']
-            period_date = period.date() if hasattr(period, 'date') else period
-            iso = period_date.isocalendar()
-            visitor_labels.append(f"{iso.year}-W{iso.week:02d}")
-            visitor_values.append(row['unique_visitors'])
-    else:
-        visitor_rows = visitor_qs.annotate(period=TruncMonth('date')).values('period').annotate(
-            unique_visitors=Count('visitor_hash')
-        ).order_by('period')
-        for row in visitor_rows:
-            period = row['period']
-            period_date = period.date() if hasattr(period, 'date') else period
-            visitor_labels.append(period_date.strftime('%Y-%m'))
-            visitor_values.append(row['unique_visitors'])
-
-    visitor_chart_data = {
-        'labels': visitor_labels,
-        'values': visitor_values,
-    }
-    visitor_total_unique = sum(visitor_values)
-    visitor_peak_unique = max(visitor_values) if visitor_values else 0
 
     user_count = User.objects.filter(Q(questions__isnull=False) | Q(answers__isnull=False)).distinct().count()
     total_questions = Question.objects.count()
@@ -284,16 +209,7 @@ def site_statistics(request):
 
     context = {
         'active_tab': active_tab,
-        'today_unique_visitors': today_unique_visitors,
-        'today_visit_sessions': today_visit_sessions,
-        'visitor_range_options': visitor_range_options,
-        'visitor_group_options': visitor_group_options,
-        'selected_visitor_range': selected_visitor_range,
-        'selected_visitor_group': selected_visitor_group,
-        'visitor_chart_data': visitor_chart_data,
-        'visitor_total_unique': visitor_total_unique,
-        'visitor_peak_unique': visitor_peak_unique,
-        'visitor_data_points': len(visitor_values),
+        **visitor_report(request.GET),
         'user_count': user_count,
         'total_questions': total_questions,
         'total_answers': total_answers,

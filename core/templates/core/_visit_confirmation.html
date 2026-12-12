@@ -1,0 +1,18 @@
+{% if request.confirm_guest_visit %}
+<script>
+(function () {
+    function confirmVisit() {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', confirmVisit);
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+        if (!csrf || !navigator.cookieEnabled) return;
+        fetch("{% url 'confirm_visit' %}", {
+            method: 'POST', mode: 'same-origin', credentials: 'same-origin',
+            headers: {'X-CSRFToken': csrf}, referrerPolicy: 'strict-origin', keepalive: true
+        }).catch(() => {});
+    }
+    document.addEventListener('visibilitychange', confirmVisit);
+    confirmVisit();
+})();
+</script>
+{% endif %}

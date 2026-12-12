@@ -1,0 +1,68 @@
+.visits {
+    --vs-line: color-mix(in srgb, var(--text-color) 16%, transparent);
+    --vs-muted: color-mix(in srgb, var(--text-color) 75%, var(--content-background-color));
+    --vs-ink: color-mix(in srgb, var(--link-color) 65%, var(--text-color));
+    color: var(--text-color);
+    padding: .75rem 0 2rem;
+    font-family: system-ui, sans-serif;
+    font-size: .93rem;
+    font-variant-numeric: tabular-nums;
+}
+.visits h2, .visits h3, .visits p { margin: 0; color: inherit; }
+.visits h2 { font: 600 1.65rem/1.25 var(--body-font-family); }
+.visits h3 { font: 600 1rem/1.4 system-ui, sans-serif; }
+.vs-heading, .vs-form { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.vs-heading { justify-content: space-between; margin-bottom: 1rem; }
+.vs-sub, .vs-stats p { color: var(--vs-muted); font-size: .83rem; }
+.vs-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .9rem; margin-bottom: 1.25rem; }
+.vs-stats > div, .vs-panel {
+    background: var(--content-background-color); border: 1px solid var(--vs-line);
+    border-radius: 16px; padding: clamp(1rem, 2.3vw, 1.6rem);
+}
+.vs-stats strong { display: block; font-size: 2.3rem; line-height: 1.25; letter-spacing: -.04em; margin: .35rem 0; }
+.vs-stats .vs-live { background: var(--header-background-color); color: var(--header-text-color); }
+.vs-live p { color: inherit; opacity: .85; }
+.vs-pulse, .vs-key::before {
+    display: inline-block; vertical-align: .08em; background: var(--vs-ink); border-radius: 50%;
+    width: .57rem; height: .57rem; margin-right: .45rem; content: '';
+}
+.vs-pulse { background: #79dbac; box-shadow: 0 0 0 4px #79dbac25; margin: 0 .65rem 0 .2rem; }
+.vs-key { display: inline-block; margin-right: .7rem; }
+.vs-guest::before { background: #bd8a3d; }
+.visits select, .visits button {
+    padding: .48rem .78rem; border: 1px solid var(--vs-line); border-radius: 8px;
+    color: inherit; background: var(--content-background-color); min-height: 42px; font: inherit;
+}
+.visits button:hover, .visits select:hover { border-color: var(--vs-ink); }
+.vs-form button, .vs-metrics button[aria-pressed=true] {
+    color: var(--header-text-color); background: var(--header-background-color);
+}
+.vs-metrics { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0 1rem; }
+.vs-metrics b { margin-left: .6em; }
+.vs-plot { position: relative; color: var(--vs-ink); }
+.vs-plot svg { width: 100%; height: clamp(200px, 26vw, 285px); display: block; overflow: visible; }
+.vs-plot text { fill: var(--vs-muted); font: 12px system-ui, sans-serif; }
+#vs-cursor { position: absolute; opacity: 0; cursor: crosshair; margin: 0; height: calc(100% - 28px); top: 0; }
+.vs-plot:focus-within { outline: 2px solid var(--link-color); outline-offset: 3px; }
+#vs-value { display: block; text-align: center; min-height: 1.6em; font-weight: 600; }
+.visits .vs-note { text-align: center; margin: .5rem 0 1.25rem; }
+.visits details { border-top: 1px solid var(--vs-line); }
+.visits summary { padding: .8rem 0; font-weight: 600; }
+.visits details p, .visits .vs-empty { margin: 0 0 1rem; max-width: 85ch; line-height: 1.6; }
+.vs-scroll { overflow: auto; max-height: 21rem; margin-bottom: 1rem; }
+.vs-scroll table { width: 100%; white-space: nowrap; text-align: right; }
+.vs-scroll :is(th, td) { padding: .55rem; color: inherit; border-bottom: 1px solid var(--vs-line); }
+.vs-scroll th:first-child { text-align: left; }
+.vs-scroll thead { position: sticky; top: 0; background: var(--content-background-color); }
+@media (max-width: 767px) {
+    .vs-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
+    .vs-stats > div { padding: .85rem; }
+    .vs-stats .vs-live { grid-column: span 2; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+    .vs-live strong { grid-column: 2; grid-row: 1/3; margin: 0; }
+    .vs-stats h3 { font-size: .9rem; }
+    .vs-stats p { font-size: .78rem; }
+    .vs-form, .vs-metrics { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .vs-form button { grid-column: span 2; }
+    .visits select, .visits button { min-width: 0; font-size: .85rem; padding: .45rem; }
+    .vs-metrics b { display: block; margin-left: 0; font-size: 1.15rem; }
+}

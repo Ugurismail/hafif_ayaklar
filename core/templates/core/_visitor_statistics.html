@@ -1,0 +1,94 @@
+<section class="visits" data-snapshot="{% url 'visitor_snapshot' %}" data-date="{{ live.date }}" aria-label="Ziyaretçi istatistikleri">
+  <header class="vs-heading">
+    <h2>Bugün</h2>
+    <span class="vs-sub" id="vs-updated">İstanbul saatiyle <span data-live="time">{{ live.time }}</span> · Dakikada bir güncellenir</span>
+  </header>
+  <div class="vs-stats">
+    <div class="vs-live">
+      <h3><span class="vs-pulse"></span>Şu an aktif</h3>
+      <strong data-live="active">{{ live.active }}</strong>
+      <p>Son 5 dakikada sayfa açanlar</p>
+    </div>
+    <div>
+      <h3>Tahmini tekil ziyaretçi</h3>
+      <strong data-live="unique">{{ live.unique }}</strong>
+      <p><span class="vs-key"><b data-live="members">{{ live.members }}</b> üye</span>
+         <span class="vs-key vs-guest"><b data-live="guests">{{ live.guests }}</b> misafir</span></p>
+    </div>
+    <div>
+      <h3>Toplam ziyaret</h3>
+      <strong data-live="sessions">{{ live.sessions }}</strong>
+      <p>30 dakika hareketsizlikte yenilenir</p>
+    </div>
+  </div>
+
+  <section class="vs-panel" aria-labelledby="vs-title">
+    <header class="vs-heading">
+      <div>
+        <h2 id="vs-title">Ziyaretçi eğilimi</h2>
+        {% if visitor_dates %}<span class="vs-sub">{{ visitor_dates }}</span>{% endif %}
+      </div>
+      <form method="get" action="{% url 'site_statistics' %}" class="vs-form">
+        <input type="hidden" name="tab" value="visitor-trend">
+        <select id="visitorRange" name="visitor_range" aria-label="Tarih aralığı">
+          {% for key,label in visitor_range_options %}
+            <option value="{{ key }}"{% if key == selected_visitor_range %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <select id="visitorGroup" name="visitor_group" aria-label="Grafik aralığı">
+          {% for key,label in visitor_group_options %}
+            <option value="{{ key }}"{% if key == selected_visitor_group %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit">Uygula</button>
+      </form>
+    </header>
+    {% if visitor_series %}
+      <div class="vs-metrics" role="group" aria-label="Dönem toplamları ve grafik seçimi">
+        <button type="button" data-metric="unique" aria-pressed="true">Tahmini tekil <b>{{ visitor_summary.unique }}</b></button>
+        <button type="button" data-metric="members" aria-pressed="false">Üye <b>{{ visitor_summary.members }}</b></button>
+        <button type="button" data-metric="guests" aria-pressed="false">Misafir <b>{{ visitor_summary.guests }}</b></button>
+        <button type="button" data-metric="sessions" aria-pressed="false">Ziyaret <b>{{ visitor_summary.sessions }}</b></button>
+      </div>
+      <div class="vs-plot" hidden>
+        <svg id="visitorTrendChart" role="img" aria-label="Ziyaretçi grafiği"></svg>
+        <input type="range" min="0" aria-label="Grafikteki tarihi seç" id="vs-cursor">
+        <output for="vs-cursor" id="vs-value"></output>
+      </div>
+      <p class="vs-sub vs-note">Seçtiğin dönemde tekrar gelenler tekil ziyaretçi toplamına yalnızca bir kez eklenir.</p>
+      <details>
+        <summary>Verileri tablo olarak gör</summary>
+        <div class="vs-scroll">
+          <table>
+            <thead><tr><th>Dönem</th><th>Tahmini tekil</th><th>Üye</th><th>Misafir</th><th>Ziyaret</th></tr></thead>
+            <tbody>
+            {% for row in visitor_series reversed %}
+              <tr><th scope="row">{{ row.label }}</th><td>{{ row.unique }}</td><td>{{ row.members }}</td><td>{{ row.guests }}</td><td>{{ row.sessions }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {{ visitor_series|json_script:"visitorChartData" }}
+    {% else %}
+      <p class="vs-empty">Bu dönemde henüz yeni yöntemle ölçülen bir ziyaret yok.</p>
+    {% endif %}
+    <details>
+      <summary>Nasıl sayılıyor?</summary>
+      <p>Giriş yapan üyeler hesaplarına göre sayılır. Seçilen dönemde giriş yapılmayan her tarayıcı, 30 günlük imzalı çerezle bir misafir olarak sayılır. Aynı hesabın birden fazla cihazdan girişi tek üye sayılır.</p>
+      <p>Yeni bir misafiri saymak için sayfanın görünür olduğunu bildiren tarayıcıyı veya çerezle açılan ikinci sayfayı bekleriz. Bilinen botlar, başarısız istekler, yönetim ve istatistik sayfaları hariç tutulur. Çerez silme, farklı tarayıcılar ve tanınmayan botlar tahmini etkileyebilir.</p>
+      <p>Oturumlar 30 dakika hareketsizlikte, hesap değişiminde veya İstanbul saatiyle gece yarısında yenilenir. Haftalar pazartesi başlar. Grafik yalnızca seçili tarihleri içerir ve sayfa açıldığında hesaplanır.</p>
+    </details>
+    {% if legacy_days %}
+      <details{% if not visitor_series %} open{% endif %}>
+        <summary>Önceki yöntemle ölçülen günlük ziyaretçiler</summary>
+        <p>Eski kayıtlar her gün farklı bir kimlik kullanıyordu. Aynı kişiyi günler arasında ayırt edemediğimiz için bu değerleri yeni toplamlara eklemedik.</p>
+        <div class="vs-scroll">
+          <table><thead><tr><th>Tarih</th><th>Günlük tahmin</th></tr></thead><tbody>
+          {% for day in legacy_days %}<tr><th scope="row">{{ day.date|date:"d.m.Y" }}</th><td>{{ day.total }}</td></tr>{% endfor %}
+          </tbody></table>
+        </div>
+      </details>
+    {% endif %}
+  </section>
+</section>

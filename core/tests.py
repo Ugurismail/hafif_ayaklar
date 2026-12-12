@@ -1,6 +1,5 @@
 from datetime import timedelta
 import json
-from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -10,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from core.content_limits import EDITOR_CONTENT_MAX_LENGTH
-from core.middleware import LastSeenMiddleware
+from core.visits import is_navigation
 from core.models import Answer, Kenarda, Message, Notification, OnlineChatMessage, Question, UserProfile
 from core.querysets import get_today_questions_queryset
 from core.templatetags.custom_tags import bkz_link, safe_markdownify
@@ -35,17 +34,17 @@ class VisitorTrackingTests(SimpleTestCase):
     def test_tracks_normal_document_request(self):
         request = self.request("/")
 
-        self.assertTrue(LastSeenMiddleware._should_track_unique_visitor(request))
+        self.assertTrue(is_navigation(request))
 
     def test_does_not_track_bot_user_agent(self):
         request = self.request("/", HTTP_USER_AGENT="GPTBot/1.0")
 
-        self.assertFalse(LastSeenMiddleware._should_track_unique_visitor(request))
+        self.assertFalse(is_navigation(request))
 
     def test_does_not_track_statistics_page(self):
         request = self.request("/statistics/")
 
-        self.assertFalse(LastSeenMiddleware._should_track_unique_visitor(request))
+        self.assertFalse(is_navigation(request))
 
     def test_does_not_track_non_document_fetch(self):
         request = self.request(
@@ -54,36 +53,7 @@ class VisitorTrackingTests(SimpleTestCase):
             HTTP_SEC_FETCH_DEST="empty",
         )
 
-        self.assertFalse(LastSeenMiddleware._should_track_unique_visitor(request))
-
-    def test_prefers_cloudflare_client_ip(self):
-        request = self.request(
-            "/",
-            HTTP_CF_CONNECTING_IP="198.51.100.10",
-            HTTP_X_FORWARDED_FOR="203.0.113.99, 198.51.100.2",
-        )
-
-        self.assertEqual(LastSeenMiddleware._get_client_ip(request), "198.51.100.10")
-
-    @patch("core.middleware.DailyVisitor.objects.get_or_create")
-    def test_daily_visitor_cookie_skips_database(self, get_or_create):
-        request = self.request("/")
-        request.COOKIES[LastSeenMiddleware.VISITOR_COOKIE_KEY] = timezone.localdate().isoformat()
-        middleware = LastSeenMiddleware(lambda req: None)
-
-        self.assertIsNone(middleware._track_daily_unique_visitor(request))
-        get_or_create.assert_not_called()
-
-    @patch("core.middleware.VisitSession.objects.filter")
-    def test_recent_visit_cache_skips_database(self, visit_filter):
-        request = self.request("/")
-        token = "4d49b119-73b1-44c7-9617-14bf29467ee5"
-        request.COOKIES[LastSeenMiddleware.VISIT_COOKIE_KEY] = token
-        cache.set(f"visit-session:{token}:0", True, 60)
-        middleware = LastSeenMiddleware(lambda req: None)
-
-        self.assertIsNone(middleware._track_visit_session(request))
-        visit_filter.assert_not_called()
+        self.assertFalse(is_navigation(request))
 
 
 class MarkdownRenderingTests(SimpleTestCase):

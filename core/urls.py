@@ -1,4 +1,6 @@
 from django.urls import path, re_path
+from .visits import confirm_visit
+from .visitor_statistics import visitor_snapshot
 from .views.reference_history_views import reference_history, record_reference_usage
 from .views.pdf_job_views import pdf_export_status, pdf_export_file
 from django.contrib.auth import views as auth_views
@@ -133,6 +135,8 @@ urlpatterns = [
     path('files/list/', file_library_list, name='file_library_list'),
     path('files/<int:file_id>/delete/', file_library_delete, name='file_library_delete'),
     path('upload-editor-image/', upload_editor_image, name='upload_editor_image'),
+    path('statistics/now/', visitor_snapshot, name='visitor_snapshot'),
+    path('statistics/visit/', confirm_visit, name='confirm_visit'),
     path('statistics/', site_statistics, name='site_statistics'),
     path('aliskanliklar/', habit_tracker, name='habit_tracker'),
     path('aliskanliklar/data/', habit_tracker_data, name='habit_tracker_data'),

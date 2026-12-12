@@ -140,9 +140,7 @@ class UserProfile(models.Model):
 
 class DailyVisitor(models.Model):
     """
-    Stores one anonymized visitor fingerprint per day.
-
-    Fingerprints are generated from anonymized IP + user-agent and hashed in middleware.
+    Read-only history of the former IP and user agent based daily estimates.
     """
 
     date = models.DateField(db_index=True)
@@ -163,7 +161,7 @@ class DailyVisitor(models.Model):
 
 class VisitSession(models.Model):
     """
-    Stores visit-like local sessions.
+    New visitor_hash values use v2: and a digest of a signed random browser ID.
 
     A visit is restarted after a period of inactivity in middleware, so this
     model approximates "visits/sessions" rather than unique devices.

@@ -1,0 +1,202 @@
+from datetime import datetime, timedelta, timezone as tz
+from unittest.mock import patch
+
+from django.contrib.auth.models import AnonymousUser, User
+from django.core.cache import cache
+from django.db import OperationalError
+from django.http import HttpResponse, JsonResponse
+from django.test import Client, RequestFactory, TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from .middleware import LastSeenMiddleware
+from .models import DailyVisitor, VisitSession
+from .visitor_statistics import snapshot, visitor_report
+from .visits import COOKIE, record_visit
+
+
+HEADERS = {"HTTP_USER_AGENT": "Mozilla/5.0 Chrome/130", "HTTP_ACCEPT": "text/html"}
+NOW = datetime(2026, 12, 10, 21, 2, tzinfo=tz.utc)  # 11 Dec, 00:02 in Istanbul
+
+
+class VisitTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.user = User.objects.create_user("reader")
+        self.url = reverse("about")
+        self.confirm = reverse("confirm_visit")
+
+    def guest(self):
+        browser = Client(**HEADERS)
+        page = browser.get(self.url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, self.confirm)
+        self.assertTrue(page.cookies[COOKIE]["httponly"])
+        self.assertEqual(browser.post(self.confirm).status_code, 204)
+        return browser
+
+    def test_no_anonymous_count_before_browser_confirmation_or_second_page(self):
+        c = Client(enforce_csrf_checks=True, **HEADERS)
+        c.get(self.url)
+        self.assertEqual(c.post(self.confirm).status_code, 403)
+        self.assertFalse(VisitSession.objects.exists())
+        self.assertEqual(c.post(self.confirm, HTTP_X_CSRFTOKEN=c.cookies["csrftoken"].value).status_code, 204)
+        self.assertEqual(VisitSession.objects.count(), 1)
+        other = Client(**HEADERS)
+        other.get(self.url)
+        other.get(self.url)
+        self.assertEqual(VisitSession.objects.count(), 2)
+
+    def test_separate_browsers_same_ip_and_agent_then_different_network(self):
+        client = self.guest()
+        self.guest()
+        client.get(self.url, REMOTE_ADDR="203.0.113.84", HTTP_CF_CONNECTING_IP="203.0.113.55")
+        self.assertEqual(VisitSession.objects.count(), 2)
+        self.assertEqual(snapshot(timezone.now())["guests"], 2)
+        self.assertFalse(DailyVisitor.objects.exists())
+
+    def test_account_login_promotes_guest_and_counts_multiple_devices_once(self):
+        first = self.guest()
+        for c in (first, Client(**HEADERS)):
+            c.force_login(self.user)
+            c.get(self.url)
+        result = snapshot(timezone.now())
+        self.assertEqual((result["members"], result["guests"], result["sessions"]), (1, 0, 2))
+        self.assertEqual(result["active"], 1)
+
+    def test_logout_and_account_switch_even_within_cache_window(self):
+        c = self.guest()
+        c.force_login(self.user)
+        c.get(self.url)
+        c.cookies.pop("sessionid")
+        c.get(self.url)
+        c.force_login(self.user)
+        c.get(self.url)
+        c.force_login(User.objects.create_user("second"))
+        c.get(self.url)
+        result = snapshot(timezone.now())
+        self.assertEqual((result["members"], result["guests"], result["sessions"]), (2, 0, 3))
+
+    def test_expired_signed_cookie_requires_new_confirmation(self):
+        c = self.guest()
+        old = c.cookies[COOKIE].value
+        with patch("django.core.signing.time.time", return_value=timezone.now().timestamp() + 31 * 86400):
+            page = c.get(self.url)
+        self.assertNotEqual(page.cookies[COOKIE].value, old)
+        self.assertContains(page, self.confirm)
+        self.assertEqual(VisitSession.objects.count(), 1)
+
+    def test_invalid_cookie_is_not_a_visit(self):
+        c = Client(**HEADERS)
+        c.cookies[COOKIE] = "not-valid"
+        c.post(self.confirm)
+        self.assertFalse(VisitSession.objects.exists())
+        c.get(self.url)
+        self.assertNotEqual(c.cookies[COOKIE].value, "not-valid")
+        self.assertFalse(VisitSession.objects.exists())
+
+    def test_ignore_bots_prefetch_privacy_signals_and_excluded_routes(self):
+        for changes in ({"HTTP_DNT": "1"}, {"HTTP_SEC_GPC": "1"}, {"HTTP_SEC_PURPOSE": "prefetch"},
+                        {"HTTP_SEC_FETCH_DEST": "image"}, {"HTTP_USER_AGENT": "Googlebot/1"},
+                        {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}):
+            c = Client(**{**HEADERS, **changes})
+            self.assertNotIn(COOKIE, c.get(self.url).cookies)
+        c = Client(**HEADERS)
+        c.force_login(self.user)
+        for url in (reverse("site_statistics"), reverse("admin:login"), reverse("visitor_snapshot")):
+            self.assertNotIn(COOKIE, c.get(url).cookies)
+        self.assertFalse(VisitSession.objects.exists())
+
+    def test_status_and_content_type_checked_before_tracking(self):
+        for response in (HttpResponse(status=404), HttpResponse(status=302), HttpResponse(status=500),
+                         JsonResponse({}), HttpResponse(headers={"Content-Disposition": "attachment"})):
+            request = RequestFactory().get("/", **HEADERS)
+            request.user = self.user
+            result = LastSeenMiddleware(lambda req: response)(request)
+            self.assertNotIn(COOKIE, result.cookies)
+        self.assertFalse(VisitSession.objects.exists())
+
+    def test_repeated_visit_skips_database_and_timeout_opens_new_session(self):
+        request = RequestFactory().get("/", **HEADERS)
+        request.user = AnonymousUser()
+        with patch("django.utils.timezone.now", return_value=NOW):
+            record_visit(request, "browser")
+            with self.assertNumQueries(0):
+                record_visit(request, "browser")
+        cache.clear()
+        with patch("django.utils.timezone.now", return_value=NOW + timedelta(minutes=30)):
+            record_visit(request, "browser")
+            self.assertEqual(VisitSession.objects.count(), 2)
+            self.assertEqual(snapshot(timezone.now())["unique"], 1)
+
+    def test_database_failure_does_not_break_page(self):
+        c = self.guest()
+        cache.clear()
+        with patch("core.visits.VisitSession.objects.filter", side_effect=OperationalError()):
+            self.assertEqual(c.get(self.url).status_code, 200)
+
+    def test_summary_requires_login_and_returns_only_totals(self):
+        url = reverse("visitor_snapshot")
+        self.assertEqual(self.client.get(url).status_code, 302)
+        self.client.force_login(self.user)
+        data = self.client.get(url).json()
+        self.assertEqual(set(data), {"active", "sessions", "members", "guests", "unique", "time", "date"})
+        self.assertEqual(data["unique"], 0)
+
+
+class ReportTests(TestCase):
+    def setUp(self):
+        self.day = timezone.localdate(NOW)
+        self.user = User.objects.create_user("reader")
+
+    def add(self, days, browser, member=None, minutes=0):
+        at = NOW - timedelta(days=days, minutes=minutes)
+        with patch("django.utils.timezone.now", return_value=at):
+            return VisitSession.objects.create(date=timezone.localdate(at), visitor_hash="v2:" + browser, user=member)
+
+    def report(self, group="day", span="7d"):
+        with patch("django.utils.timezone.now", return_value=NOW):
+            return visitor_report({"visitor_group": group, "visitor_range": span})
+
+    def test_local_day_active_across_midnight(self):
+        self.add(0, "a", minutes=3)
+        self.add(0, "b", minutes=6)
+        self.add(0, "c", self.user)
+        live = snapshot(NOW)
+        self.assertEqual(live["date"], "2026-12-11")
+        self.assertEqual((live["active"], live["sessions"], live["members"]), (2, 1, 1))
+
+    def test_deduplicate_per_period_not_sum_of_daily_values(self):
+        for i in (0, 1, 6):
+            self.add(i, "one")
+            self.add(i, "two", self.user)
+        self.add(1, "three", self.user)
+        self.add(7, "outside")
+        self.add(-1, "future")
+        daily = self.report()
+        self.assertEqual(daily["visitor_summary"], {"guests": 1, "members": 1, "sessions": 7, "unique": 2})
+        self.assertEqual([r["unique"] for r in daily["visitor_series"]], [2, 0, 0, 0, 0, 2, 2])
+        self.assertEqual([r["unique"] for r in self.report("week")["visitor_series"]], [2, 2])
+        self.assertEqual([r["unique"] for r in self.report("month")["visitor_series"]], [2])
+        self.assertEqual(self.report("month", "all")["visitor_summary"]["unique"], 3)
+
+    def test_guest_not_double_counted_if_signed_in_during_period(self):
+        self.add(1, "one")
+        self.add(0, "one", self.user)
+        self.assertEqual(self.report()["visitor_summary"]["unique"], 1)
+        self.assertEqual(self.report()["visitor_series"][0]["guests"], 1)
+
+    def test_old_data_preserved_and_separate(self):
+        DailyVisitor.objects.create(date=self.day, visitor_hash="a" * 64)
+        VisitSession.objects.create(date=self.day, visitor_hash="a" * 64)
+        empty = self.report("invalid", "invalid")
+        self.assertEqual(empty["selected_visitor_range"], "30d")
+        self.assertEqual(empty["selected_visitor_group"], "day")
+        self.assertEqual(empty["visitor_series"], [])
+        self.assertEqual(empty["legacy_days"][0]["total"], 1)
+        self.assertEqual(empty["visitor_summary"]["sessions"], 0)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("site_statistics"), {"tab": "visitor-trend"})
+        self.assertContains(resp, "Önceki yöntemle")
+        self.assertNotContains(resp, "a" * 64)
