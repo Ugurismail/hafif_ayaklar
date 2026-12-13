@@ -57,6 +57,8 @@ def _apply_outside_math(text, transform):
     if not text:
         return ""
 
+    if '$' not in text:
+        return transform(str(text))
     result = []
     last_end = 0
     for match in MATH_SEGMENT_PATTERN.finditer(str(text)):
@@ -644,10 +646,11 @@ def safe_markdownify(text, arg='default'):
     )
     text_with_placeholders = display_math_re.sub(_replace_display, text_with_placeholders)
     text_with_placeholders = inline_math_re.sub(_replace_inline, text_with_placeholders)
-    text_with_placeholders = transform_markdown_prose(
-        text_with_placeholders,
-        lambda part: re.sub(r'\\#[0-9]+', _store_escaped_entry, part),
-    )
+    if r'\#' in text_with_placeholders:
+        text_with_placeholders = transform_markdown_prose(
+            text_with_placeholders,
+            lambda part: re.sub(r'\\#[0-9]+', _store_escaped_entry, part),
+        )
     # Protect plain-text hashtags before markdown so `#etiket` line starts
     # are not interpreted as markdown headings.
     text_with_placeholders = HASHTAG_PATTERN.sub(_store_hashtag, text_with_placeholders)
@@ -692,20 +695,21 @@ def safe_markdownify(text, arg='default'):
         elif not tag_html.rstrip().endswith('/>'):
             open_tag_counts[tag_name] += 1
 
-    processed_parts = []
-    for part in re.split(r'(<[^>]+>)', markdown_result):
-        if not part:
-            continue
-        if part.startswith('<') and part.endswith('>'):
-            update_tag_state(part)
-            processed_parts.append(part)
-            continue
-        if any(open_tag_counts.values()):
-            processed_parts.append(part)
-            continue
-        processed_parts.append(HASHTAG_PATTERN.sub(replace_hashtag, part))
+    if '#' in markdown_result:
+        processed_parts = []
+        for part in re.split(r'(<[^>]+>)', markdown_result):
+            if not part:
+                continue
+            if part.startswith('<') and part.endswith('>'):
+                update_tag_state(part)
+                processed_parts.append(part)
+                continue
+            if any(open_tag_counts.values()):
+                processed_parts.append(part)
+                continue
+            processed_parts.append(HASHTAG_PATTERN.sub(replace_hashtag, part))
 
-    markdown_result = ''.join(processed_parts)
+        markdown_result = ''.join(processed_parts)
 
     for placeholder, spacer_html in spacer_map.items():
         markdown_result = markdown_result.replace(f'<p>{placeholder}</p>', spacer_html)
@@ -731,7 +735,8 @@ def safe_markdownify(text, arg='default'):
         markdown_result = markdown_result.replace(placeholder, hashtag_html)
 
     # Restore math blocks last (still HTML-escaped so it stays safe).
-    markdown_result = link_entry_references(markdown_result)
+    if '#' in markdown_result:
+        markdown_result = link_entry_references(markdown_result)
     for placeholder, literal in escaped_entry_map.items():
         markdown_result = markdown_result.replace(placeholder, literal)
     for placeholder, math_html in math_map.items():

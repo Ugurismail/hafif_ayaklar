@@ -39,10 +39,12 @@ class ServerTimingMiddleware:
         total_ms = (time.perf_counter() - started_at) * 1000
         database_ms = database_seconds * 1000
         application_ms = max(0.0, total_ms - database_ms)
+        view_timing = response.get('Server-Timing')
         response['Server-Timing'] = (
             f'app;dur={total_ms:.1f}, '
             f'db;dur={database_ms:.1f};desc="{query_count} queries", '
             f'python;dur={application_ms:.1f}'
+            + (f', {view_timing}' if view_timing else '')
         )
         return response
 

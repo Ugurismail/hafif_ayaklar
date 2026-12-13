@@ -45,13 +45,17 @@ def render_answer_content_html(raw_text):
     )
 
     rendered = safe_markdownify(raw_text or '', "default")
-    rendered = spoiler_link(rendered)
-    rendered = bkz_link(rendered)
-    rendered = tanim_link(rendered)
-    rendered = reference_link(rendered)
-    rendered = ref_link(rendered)
-    rendered = mention_link(rendered)
-    rendered = collapsible_images(rendered)
+    if '-g-' in rendered or '--gizli--' in rendered:
+        rendered = spoiler_link(rendered)
+    if '(' in rendered:
+        rendered = bkz_link(rendered)
+        rendered = tanim_link(rendered)
+        rendered = reference_link(rendered)
+        rendered = ref_link(rendered)
+    if '@' in rendered:
+        rendered = mention_link(rendered)
+    if '<img' in rendered.lower():
+        rendered = collapsible_images(rendered)
     return str(rendered)
 
 

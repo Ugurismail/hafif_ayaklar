@@ -1,11 +1,13 @@
 """Site/home related views."""
 
 import random
+import time
+from hashlib import blake2s
 from collections import Counter
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
@@ -25,7 +27,9 @@ from ..visitor_statistics import today_visitors, visitor_report
 from ..word_statistics import excluded_word_set, normalize_word, word_tokens
 
 HOMEPAGE_ANSWER_CACHE_SECONDS = 120
-HOMEPAGE_ANSWER_CACHE_VERSION = '5'
+HOMEPAGE_STATIC_CARD_SECONDS = 3600
+HOMEPAGE_MAX_CARD_BYTES = 16 * 1024
+HOMEPAGE_ANSWER_CACHE_VERSION = '6'
 RECENT_ANSWER_IDS_CACHE_KEY = 'homepage:recent-answer-ids:v1'
 RECENT_ANSWER_IDS_CACHE_SECONDS = 30
 
@@ -37,43 +41,54 @@ def get_today_questions_page(request, per_page=25):
 
 
 def _attach_homepage_answer_content(answers):
-    render_items = []
-    cache_keys = []
+    cards = caches['homepage_cards']
+    items = {}
     for answer in answers:
-        is_truncated = len(answer.answer_text or '') > 1000
-        updated_token = answer.updated_at.strftime('%Y%m%d%H%M%S%f')
-        cache_key = (
-            f'homepage:answer-html:{HOMEPAGE_ANSWER_CACHE_VERSION}:'
-            f'{answer.id}:{updated_token}:{int(is_truncated)}'
-        )
-        answer.card_content_is_truncated = is_truncated
-        render_items.append((answer, cache_key))
-        cache_keys.append(cache_key)
+        text = answer.answer_text or ''
+        answer.card_content_is_truncated = len(text) > 1000
+        # Bulk edits can bypass auto_now. Include the content as well as the revision time.
+        digest = blake2s(text.encode(), digest_size=16).hexdigest()
+        key = f'card:{HOMEPAGE_ANSWER_CACHE_VERSION}:{answer.pk}:{answer.updated_at.isoformat()}:{digest}'
+        items[key] = answer
 
-    cached_content = cache.get_many(cache_keys)
+    cached_content = cards.get_many(items)
     missing_items = []
-    for answer, cache_key in render_items:
-        if cache_key in cached_content:
-            answer.card_rendered_html = mark_safe(cached_content[cache_key])
+    for key, answer in items.items():
+        if key in cached_content:
+            answer.card_rendered_html = mark_safe(cached_content[key])
         else:
             source_text = answer.answer_text or ''
             if answer.card_content_is_truncated:
                 source_text = truncate_math_safe(source_text, 1000)
-            missing_items.append((answer, source_text, cache_key))
+            missing_items.append((answer, source_text, key))
 
     if not missing_items:
-        return
+        return 0
 
-    new_cache_entries = {}
+    # Only the public body is reusable. Authors, actions, votes, and drafts stay request-local.
+    static_cards = {}
+    linked_cards = {}
     with preload_content_links(source_text for _, source_text, _ in missing_items):
         for answer, source_text, cache_key in missing_items:
             rendered_html = render_answer_content_html(source_text)
             answer.card_rendered_html = mark_safe(rendered_html)
-            new_cache_entries[cache_key] = rendered_html
-    cache.set_many(new_cache_entries, HOMEPAGE_ANSWER_CACHE_SECONDS)
+            if len(rendered_html.encode()) > HOMEPAGE_MAX_CARD_BYTES:
+                continue
+            # Mentions, citations, definitions and entry links can change independently.
+            if any(marker in source_text for marker in ('@', '(', '#', '&')):
+                linked_cards[cache_key] = rendered_html
+            else:
+                static_cards[cache_key] = rendered_html
+    if static_cards:
+        cards.set_many(static_cards, HOMEPAGE_STATIC_CARD_SECONDS)
+    if linked_cards:
+        cards.set_many(linked_cards, HOMEPAGE_ANSWER_CACHE_SECONDS)
+    return len(missing_items)
 
 
 def user_homepage(request):
+    start = time.perf_counter()
+    cpu_start = time.thread_time()
     left_context = left_frame_context(request, 'page')
 
     candidate_answer_ids = cache.get(RECENT_ANSWER_IDS_CACHE_KEY)
@@ -106,7 +121,6 @@ def user_homepage(request):
         if answer_id in answer_map
     ]
     attach_answer_revision_metadata(random_items, current_user=request.user)
-    _attach_homepage_answer_content(random_items)
 
     if request.user.is_authenticated:
         relationships = QuestionRelationship.objects.filter(user=request.user)
@@ -140,7 +154,19 @@ def user_homepage(request):
         'starting_questions': starting_questions,
         **left_context,
     }
-    return render(request, 'core/user_homepage.html', context)
+    cards_start = time.perf_counter()
+    misses = _attach_homepage_answer_content(random_items)
+    template_start = time.perf_counter()
+    response = render(request, 'core/user_homepage.html', context)
+    end = time.perf_counter()
+    # Includes any lazy queries evaluated by the template. CPU excludes waits on this thread.
+    response['Server-Timing'] = (
+        f'home-data;dur={(cards_start - start) * 1000:.1f}, '
+        f'home-cards;dur={(template_start - cards_start) * 1000:.1f};desc="{misses} rendered", '
+        f'home-template;dur={(end - template_start) * 1000:.1f}, '
+        f'home-cpu;dur={(time.thread_time() - cpu_start) * 1000:.1f}'
+    )
+    return response
 
 
 STATISTICS_TABS = {

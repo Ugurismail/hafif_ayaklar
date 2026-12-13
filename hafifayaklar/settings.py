@@ -39,6 +39,16 @@ LOGIN_RATE_LIMIT_WINDOW_SECONDS = 300
 LOGIN_RATE_LIMIT_PER_IP = 60
 LOGIN_RATE_LIMIT_PER_ACCOUNT_IP = 10
 
+# Keep the 500 recent previews out of the shared cache used by visits and other features.
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'homepage_cards': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'homepage-cards',
+        'OPTIONS': {'MAX_ENTRIES': 600, 'CULL_FREQUENCY': 10},
+    },
+}
+
 # Static asset cache-busting version (keep stable so browser caching works).
 # Bump this (or set env var) when you deploy new static files.
 STATIC_ASSET_VERSION = os.environ.get('STATIC_ASSET_VERSION', '11')

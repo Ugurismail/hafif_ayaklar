@@ -1,8 +1,10 @@
 import re
+import time
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import TestCase
 
 from .answer_git import attach_answer_revision_metadata
@@ -16,8 +18,10 @@ from .models import (
     Question,
     Reference,
     SavedItem,
+    Vote,
 )
 from .services import VoteSaveService
+from .views.site_views import _attach_homepage_answer_content
 from .templatetags.custom_tags import mention_link, ref_link, reference_link, tanim_link
 
 
@@ -150,3 +154,82 @@ class HomepagePerformanceIntegrationTests(TestCase):
         match = re.search(r'desc="(\d+) queries"', timing)
         self.assertIsNotNone(match)
         self.assertLessEqual(int(match.group(1)), 8)
+
+
+class HomepageCardCacheTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.author = User.objects.create_user(username='card-author')
+        cls.reader = User.objects.create_user(username='card-reader')
+        cls.topic = Question.objects.create(user=cls.author, question_text='Kart denemesi')
+        cls.answer = Answer.objects.create(user=cls.author, question=cls.topic, answer_text='**Özgürlük**')
+
+    def setUp(self):
+        for backend in (cache, caches['homepage_cards']):
+            backend.clear()
+            self.addCleanup(backend.clear)
+
+    def test_recent_pool_fits_without_evicting_shared_keys(self):
+        cache.set('unrelated', 'still here')
+        answers = [
+            Answer(pk=i + 1, updated_at=self.answer.updated_at, answer_text=f'Kart {i}')
+            for i in range(500)
+        ]
+        with patch('core.views.site_views.render_answer_content_html', side_effect=str) as render:
+            for offset in range(0, 500, 20):
+                _attach_homepage_answer_content(answers[offset:offset + 20])
+            self.assertEqual(_attach_homepage_answer_content(answers[::25]), 0)
+            self.assertEqual(render.call_count, 500)
+        self.assertEqual(cache.get('unrelated'), 'still here')
+
+    def test_timestamp_preserving_edit_cannot_serve_previous_body(self):
+        self.assertEqual(_attach_homepage_answer_content([self.answer]), 1)
+        Answer.objects.filter(pk=self.answer.pk).update(answer_text='**Düzenlendi**')
+        current = Answer.objects.get(pk=self.answer.pk)
+        self.assertEqual(current.updated_at, self.answer.updated_at)
+        self.assertEqual(_attach_homepage_answer_content([current]), 1)
+        self.assertIn('<strong>Düzenlendi</strong>', current.card_rendered_html)
+        self.assertNotIn('Özgürlük', current.card_rendered_html)
+
+    def test_linked_cards_refresh_without_rebuilding_stable_cards(self):
+        ref = Reference.objects.create(
+            created_by=self.author, author_surname='İlk', author_name='Ad',
+            metin_ismi='Kitap', year=2026, rest='Yayınevi',
+        )
+        linked = Answer.objects.create(user=self.author, question=self.topic, answer_text=f'(k:{ref.pk})')
+        answers = [self.answer, linked]
+        self.assertEqual(_attach_homepage_answer_content(answers), 2)
+        self.assertIn('İlk', linked.card_rendered_html)
+        Reference.objects.filter(pk=ref.pk).update(author_surname='Yeni')
+        with patch('time.time', return_value=time.time() + 125):
+            self.assertEqual(_attach_homepage_answer_content(answers), 1)
+        self.assertIn('Yeni', linked.card_rendered_html)
+
+    def test_large_rendered_card_is_displayed_but_not_retained(self):
+        markup = '<p>' + 'ğ' * 10000 + '</p>'
+        with patch('core.views.site_views.render_answer_content_html', return_value=markup):
+            for _ in range(2):
+                self.assertEqual(_attach_homepage_answer_content([self.answer]), 1)
+                self.assertEqual(self.answer.card_rendered_html, markup)
+
+    def test_warm_card_does_not_share_private_actions_votes_or_saves(self):
+        Vote.objects.create(user=self.author, content_object=self.answer, value=1)
+        SavedItem.objects.create(user=self.author, content_object=self.answer)
+        self.client.force_login(self.author)
+        owner = self.client.get('/')
+        self.assertIn('1 rendered', owner['Server-Timing'])
+        for name in ('home-data', 'home-cards', 'home-template', 'home-cpu', 'app', 'db', 'python'):
+            self.assertRegex(owner['Server-Timing'], rf'{name};dur=[0-9.]+')
+        self.assertNotIn(self.author.username, owner['Server-Timing'])
+        self.assertEqual(owner.context['random_items'][0].user_vote_value, 1)
+        self.assertIn(self.answer.pk, owner.context['saved_answer_ids'])
+        self.assertContains(owner, 'class="ms-2 delete-answer-btn"')
+
+        self.client.force_login(self.reader)
+        reader = self.client.get('/')
+        self.assertIn('0 rendered', reader['Server-Timing'])
+        self.assertContains(reader, '<strong>Özgürlük</strong>')
+        self.assertNotContains(reader, 'class="ms-2 delete-answer-btn"')
+        self.assertEqual(reader.context['random_items'][0].user_vote_value, 0)
+        self.assertNotIn(self.answer.pk, reader.context['saved_answer_ids'])
+        self.assertNotIn('home-cards', self.client.get('/login/')['Server-Timing'])
