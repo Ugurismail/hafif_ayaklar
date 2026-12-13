@@ -32,6 +32,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from ..content_link_preload import preload_content_links
 from ..models import (
     Invitation, InvitationTransfer, UserProfile, Question, Answer,
     SavedItem, PinnedEntry, Definition, Reference,
@@ -120,7 +121,7 @@ def public_author(request, user_id):
 
 
 def user_profile(request, username):
-    profile_user = get_object_or_404(User, username=username, is_active=True)
+    profile_user = get_object_or_404(User.objects.select_related('userprofile'), username=username, is_active=True)
     user_profile = profile_user.userprofile
     active_tab = request.GET.get('tab', 'girdiler')
     is_own_profile = (request.user == profile_user)
@@ -191,7 +192,7 @@ def user_profile(request, username):
     context['is_following'] = (
         request.user.is_authenticated and
         request.user != profile_user and
-        request.user.userprofile.following.filter(user=profile_user).exists()
+        user_profile.followers.filter(user=request.user).exists()
     )
 
     # Sabitlenmiş entry
@@ -277,12 +278,10 @@ def user_profile(request, username):
             user_references = user_references.order_by(ordering)
             ref_items = None
         elif reference_sort == 'usage':
-            ref_items = list(user_references)
-            usage_counts = build_reference_usage_counts(reference_ids=[ref.id for ref in ref_items])
-            for ref in ref_items:
-                ref.usage_count = usage_counts.get(ref.id, 0)
+            ref_items = list(user_references.values_list('pk', flat=True))
+            usage_counts = build_reference_usage_counts(reference_ids=ref_items) if ref_items else {}
             ref_items.sort(
-                key=lambda r: (r.usage_count, r.id),
+                key=lambda pk: (usage_counts.get(pk, 0), pk),
                 reverse=(reference_order != 'asc'),
             )
         else:
@@ -296,17 +295,15 @@ def user_profile(request, username):
         except (PageNotAnInteger, EmptyPage):
             references_page = ref_paginator.page(1)
 
-        # Avoid one answer scan per source on the profile page.
-        references_without_count = [
-            ref for ref in references_page.object_list
-            if not hasattr(ref, 'usage_count')
-        ]
-        if references_without_count:
-            page_usage_counts = build_reference_usage_counts(
-                reference_ids=[ref.id for ref in references_without_count]
-            )
-            for ref in references_without_count:
-                ref.usage_count = page_usage_counts.get(ref.id, 0)
+        if ref_items is not None:
+            page_ids = references_page.object_list
+            rows = user_references.in_bulk(page_ids)
+            references_page.object_list = [rows[pk] for pk in page_ids if pk in rows]
+        else:
+            page_ids = [ref.pk for ref in references_page.object_list]
+            usage_counts = build_reference_usage_counts(reference_ids=page_ids) if page_ids else {}
+        for ref in references_page.object_list:
+            ref.usage_count = usage_counts.get(ref.pk, 0)
 
         context['references_page'] = references_page
 
@@ -314,36 +311,31 @@ def user_profile(request, username):
         question_ct = ContentType.objects.get_for_model(Question)
         answer_ct = ContentType.objects.get_for_model(Answer)
 
-        user_saved = SavedItem.objects.filter(user=profile_user).select_related('content_type').order_by('-saved_at')
-        question_ids = [si.object_id for si in user_saved if si.content_type_id == question_ct.id]
-        answer_ids = [si.object_id for si in user_saved if si.content_type_id == answer_ct.id]
-        question_map = {q.id: q for q in Question.objects.filter(id__in=question_ids).select_related('user')}
-        answer_map = {a.id: a for a in Answer.objects.select_related('question', 'user').filter(id__in=answer_ids)}
-
-        saved_items_list = []
-        for item in user_saved:
-            if item.content_type_id == question_ct.id:
-                obj = question_map.get(item.object_id)
-                if obj:
-                    saved_items_list.append({'type': 'question', 'object': obj})
-            elif item.content_type_id == answer_ct.id:
-                obj = answer_map.get(item.object_id)
-                if obj:
-                    saved_items_list.append({'type': 'answer', 'object': obj})
-
-        s_page = request.GET.get('s_page', 1)
-        saved_paginator = Paginator(saved_items_list, 5)
+        # Exclude stale generic links before counting and slicing, then fetch at most five targets.
+        user_saved = SavedItem.objects.filter(user=profile_user).filter(
+            Q(content_type=question_ct, object_id__in=Question.objects.values('pk')) |
+            Q(content_type=answer_ct, object_id__in=Answer.objects.values('pk'))
+        ).order_by('-saved_at', '-pk').values_list('content_type_id', 'object_id')
+        saved_paginator = Paginator(user_saved, 5)
         try:
-            context['saved_items_page'] = saved_paginator.page(s_page)
+            page = saved_paginator.page(request.GET.get('s_page', 1))
         except (PageNotAnInteger, EmptyPage):
-            context['saved_items_page'] = saved_paginator.page(1)
+            page = saved_paginator.page(1)
+
+        targets = {}
+        for ct, kind, queryset in (
+            (question_ct, 'question', Question.objects.select_related('user')),
+            (answer_ct, 'answer', Answer.objects.select_related('question', 'user')),
+        ):
+            ids = [pk for type_id, pk in page.object_list if type_id == ct.pk]
+            for pk, obj in queryset.in_bulk(ids).items():
+                targets[(ct.pk, pk)] = {'type': kind, 'object': obj}
+        page.object_list = [targets[key] for key in page.object_list if key in targets]
+        context['saved_items_page'] = page
 
     elif active_tab in ['istatistikler', 'kelimeler']:
         questions_list = Question.objects.filter(user=profile_user)
         answers_list = Answer.objects.filter(user=profile_user)
-        question_texts = list(questions_list.values_list('question_text', flat=True))
-        answer_texts = list(answers_list.values_list('answer_text', flat=True))
-
         # Clean text from markdown references and citations
         def clean_text_for_word_count(text):
             if not text:
@@ -363,16 +355,18 @@ def user_profile(request, username):
             text = re.sub(r'<[^>]+>', '', text)
             return text
 
-        # Clean all texts
-        cleaned_question_texts = [clean_text_for_word_count(q) for q in question_texts if q]
-        cleaned_answer_texts = [clean_text_for_word_count(a) for a in answer_texts if a]
-        all_entries = cleaned_question_texts + cleaned_answer_texts
-
-        all_word_counts = Counter(word for entry in all_entries for word in word_tokens(entry))
+        all_word_counts = Counter()
+        total_chars = total_entries = 0
+        for queryset, field in ((questions_list, 'question_text'), (answers_list, 'answer_text')):
+            for text in queryset.values_list(field, flat=True).iterator(chunk_size=200):
+                if not text:
+                    continue
+                entry = clean_text_for_word_count(text)
+                all_word_counts.update(word_tokens(entry))
+                total_chars += len(entry.replace(" ", ""))
+                if field == 'answer_text':
+                    total_entries += 1
         total_words = sum(all_word_counts.values())
-        total_chars = sum(len(entry.replace(" ", "")) for entry in all_entries)
-        # Entry = Answer (yanıt). Sorular sadece başlık, ayrı entry değil.
-        total_entries = len(cleaned_answer_texts)
         avg_words_per_entry = total_words / total_entries if total_entries else 0
 
         # Profildeki çıkarılmış kelimeleri yükle (kalıcı)
@@ -388,10 +382,12 @@ def user_profile(request, username):
         # Tek kelime ekleme (eski mantık)
         exclude_word = normalize_word(request.GET.get('exclude_word', ''))
 
-        total_upvotes = ((questions_list.aggregate(total=Sum('upvotes'))['total'] or 0) +
-                 (answers_list.aggregate(total=Sum('upvotes'))['total'] or 0))
-        total_downvotes = ((questions_list.aggregate(total=Sum('downvotes'))['total'] or 0) +
-                   (answers_list.aggregate(total=Sum('downvotes'))['total'] or 0))
+        vote_totals = [
+            qs.aggregate(up=Sum('upvotes', default=0), down=Sum('downvotes', default=0))
+            for qs in (questions_list, answers_list)
+        ]
+        total_upvotes = sum(row['up'] for row in vote_totals)
+        total_downvotes = sum(row['down'] for row in vote_totals)
         if exclude_word:
             exclude_words_set.add(exclude_word)
 
@@ -416,14 +412,12 @@ def user_profile(request, username):
 
         content_type_question = ContentType.objects.get_for_model(Question)
         content_type_answer = ContentType.objects.get_for_model(Answer)
-        total_saves_questions = SavedItem.objects.filter(
-            content_type=content_type_question, object_id__in=questions_list
+        total_saves = SavedItem.objects.filter(
+            Q(content_type=content_type_question, object_id__in=questions_list) |
+            Q(content_type=content_type_answer, object_id__in=answers_list)
         ).count()
-        total_saves_answers = SavedItem.objects.filter(
-            content_type=content_type_answer, object_id__in=answers_list
-        ).count()
-        total_saves = total_saves_questions + total_saves_answers
 
+        answers_list = answers_list.select_related('question')
         most_upvoted_question = questions_list.order_by('-upvotes').first()
         most_upvoted_answer = answers_list.order_by('-upvotes').first()
         most_upvoted_entry = max(
@@ -492,7 +486,17 @@ def user_profile(request, username):
     if active_tab == 'davet_aagac' and is_own_profile:
         context['invitation_tree'] = get_invitation_tree(request.user)
 
-    return render(request, 'core/user_profile.html', context)
+    texts = [answer.answer_text for answer in context['answers'] or ()]
+    if context['pinned_entry']:
+        texts.append(context['pinned_entry'].answer.answer_text)
+    if context['revision_activity']:
+        texts.extend(revision.content for revision in context['revision_activity'])
+    if context['saved_items_page']:
+        texts.extend(
+            item['object'].answer_text for item in context['saved_items_page'] if item['type'] == 'answer'
+        )
+    with preload_content_links(texts):
+        return render(request, 'core/user_profile.html', context)
 
 
 @login_required

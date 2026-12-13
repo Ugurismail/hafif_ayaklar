@@ -9,10 +9,9 @@ from collections import defaultdict
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Count
+from django.db.models import Q
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -20,6 +19,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 
 from ..answer_git import attach_answer_revision_metadata
+from ..content_link_preload import preload_content_links
+from ..services import VoteSaveService
 from ..forms import AnswerForm, QuestionForm, StartingQuestionForm
 from ..models import (
     Answer,
@@ -29,10 +30,8 @@ from ..models import (
     Question,
     QuestionFollow,
     QuestionRelationship,
-    SavedItem,
     StartingQuestion,
     UserProfile,
-    Vote,
 )
 from ..querysets import get_active_left_frame_pin_q, get_today_questions_queryset
 from ..left_frame import left_frame_context
@@ -77,10 +76,7 @@ def question_detail(request, slug):
     username = request.GET.get('username', '').strip()
     keyword = request.GET.get('keyword', '').strip()
 
-    all_answers = question.answers.select_related(
-        'user',
-        'user__userprofile'
-    ).order_by('created_at')
+    all_answers = question.answers.select_related('user').order_by('created_at')
 
     if my_answers == 'on':
         all_answers = all_answers.filter(user=request.user)
@@ -105,56 +101,11 @@ def question_detail(request, slug):
     else:
         form = AnswerForm()
 
-    content_type_question = ContentType.objects.get_for_model(Question)
-    if request.user.is_authenticated:
-        user_has_saved_question = SavedItem.objects.filter(
-            user=request.user,
-            content_type=content_type_question,
-            object_id=question.id
-        ).exists()
-    else:
-        user_has_saved_question = False
-    question_save_count = SavedItem.objects.filter(
-        content_type=content_type_question,
-        object_id=question.id
-    ).count()
-
-    content_type_answer = ContentType.objects.get_for_model(Answer)
-    page_answer_ids = [ans.id for ans in answers_page]
-
-    if request.user.is_authenticated:
-        user_votes = Vote.objects.filter(
-            user=request.user,
-            content_type=content_type_answer,
-            object_id__in=page_answer_ids
-        ).values('object_id', 'value')
-        user_vote_dict = {vote['object_id']: vote['value'] for vote in user_votes}
-        for ans in answers_page:
-            ans.user_vote_value = user_vote_dict.get(ans.id, 0)
-        saved_answer_ids = SavedItem.objects.filter(
-            user=request.user,
-            content_type=content_type_answer,
-            object_id__in=page_answer_ids
-        ).values_list('object_id', flat=True)
-    else:
-        for ans in answers_page:
-            ans.user_vote_value = 0
-        saved_answer_ids = []
-    answer_save_counts = SavedItem.objects.filter(
-        content_type=content_type_answer,
-        object_id__in=page_answer_ids
-    ).values('object_id').annotate(count=Count('id'))
-    answer_save_dict = {item['object_id']: item['count'] for item in answer_save_counts}
-
-    if request.user.is_authenticated:
-        has_parent = QuestionRelationship.objects.filter(
-            child=question,
-            user=request.user
-        ).exists()
-    else:
-        has_parent = False
-    is_starting_question = StartingQuestion.objects.filter(question=question).exists()
-    is_on_map = is_starting_question or has_parent
+    saved_questions, question_counts = VoteSaveService.get_save_info([question], request.user, Question)
+    user_has_saved_question = question.pk in saved_questions
+    question_save_count = question_counts.get(question.pk, 0)
+    VoteSaveService.annotate_user_votes(answers_page, request.user, Answer)
+    saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(answers_page, request.user, Answer)
 
     subquestion_rels = QuestionRelationship.objects.filter(
         parent=question
@@ -177,6 +128,8 @@ def question_detail(request, slug):
     for rel in parent_rels:
         parents_map[rel.parent].append(rel.user)
 
+    has_parent = request.user.is_authenticated and any(rel.user_id == request.user.pk for rel in parent_rels)
+    is_on_map = has_parent or StartingQuestion.objects.filter(question=question).exists()
     parents_list = [
         {'question': parent, 'added_by_users': users}
         for parent, users in parents_map.items()
@@ -215,7 +168,8 @@ def question_detail(request, slug):
         'parents_list': parents_list,
         **editor_context(request, question),
     }
-    return render_editor(request, 'core/question_detail.html', context)
+    with preload_content_links(answer.answer_text for answer in answers_page):
+        return render_editor(request, 'core/question_detail.html', context)
 
 
 @login_required

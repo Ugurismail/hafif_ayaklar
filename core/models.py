@@ -622,6 +622,10 @@ class SavedItem(models.Model):
 
     class Meta:
         unique_together = ('user', 'content_type', 'object_id')
+        indexes = [
+            models.Index(fields=['content_type', 'object_id'], name='saved_target_idx'),
+            models.Index(fields=['user', '-saved_at', '-id'], name='saved_user_time_idx'),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.content_type and not self.object_id:

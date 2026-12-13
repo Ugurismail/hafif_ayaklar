@@ -185,27 +185,15 @@ def single_answer(request, slug, answer_id):
 
     left_context = left_frame_context(request, 'q_page')
 
-    all_answers = list(
-        Answer.objects.filter(question=question).select_related('user', 'question', 'question__user')
-    )
-    attach_answer_revision_metadata(all_answers, current_user=request.user)
+    all_answers = list(question.answers.select_related('user'))
     focused_answer = next((answer for answer in all_answers if answer.id == answer_id), None)
     if focused_answer is None:
-        focused_answer = get_object_or_404(
-            Answer.objects.select_related('user', 'question', 'question__user'),
-            id=answer_id,
-            question=question,
-        )
-        attach_answer_revision_metadata([focused_answer], current_user=request.user)
-
+        raise Http404
+    attach_answer_revision_metadata(all_answers, current_user=request.user)
     focused_current_revision = focused_answer.current_revision
-    focused_recent_revisions = list(
-        focused_answer.revisions.select_related('created_by', 'accepted_suggestion', 'accepted_suggestion__proposed_by')[:6]
-    )
     focused_open_suggestions = list(
         focused_answer.git_suggestions.select_related('proposed_by', 'reviewed_by').filter(status='open')[:5]
     )
-    focused_contributors = focused_answer.approved_contributors
 
     VoteSaveService.annotate_user_votes(all_answers, request.user, Answer)
     saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(all_answers, request.user, Answer)
@@ -217,10 +205,6 @@ def single_answer(request, slug, answer_id):
             return redirect('single_answer', slug=question.slug, answer_id=new_answer.id)
     else:
         form = AnswerForm() if request.user.is_authenticated else None
-
-    is_starting_question = StartingQuestion.objects.filter(question=question).exists()
-    has_any_parent = QuestionRelationship.objects.filter(child=question).exists()
-    is_on_map = is_starting_question or has_any_parent
 
     question_saved_ids, question_save_dict = VoteSaveService.get_save_info([question], request.user, Question)
     user_has_saved_question = question.id in question_saved_ids
@@ -287,7 +271,7 @@ def single_answer(request, slug, answer_id):
         'answer_save_dict': answer_save_dict,
         'form': form,
         **left_context,
-        'is_on_map': is_on_map,
+        'is_on_map': bool(parents_list) or StartingQuestion.objects.filter(question=question).exists(),
         'user_has_saved_question': user_has_saved_question,
         'question_save_count': question_save_count,
         'user_is_following_question': user_is_following_question,
@@ -297,10 +281,9 @@ def single_answer(request, slug, answer_id):
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
         'focused_current_revision': focused_current_revision,
-        'focused_recent_revisions': focused_recent_revisions,
         'focused_open_suggestions': focused_open_suggestions,
-        'focused_contributors': focused_contributors,
         'focused_pending_contributors': focused_answer.pending_contributors,
         'focused_rejected_contributors': focused_answer.rejected_contributors,
     }
-    return render_editor(request, 'core/single_answer.html', context)
+    with preload_content_links(answer.answer_text for answer in all_answers):
+        return render_editor(request, 'core/single_answer.html', context)

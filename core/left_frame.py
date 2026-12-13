@@ -62,12 +62,16 @@ def left_frame_context(request, page_param):
                 Q(user_id__in=followed_ids) | Q(has_followed_day_entry=True),
             )
         else:
-            questions = questions.filter(
+            matching_answers = Answer.objects.filter(
+                question_id=OuterRef('pk'), user_id__in=followed_ids,
+            )
+            questions = questions.alias(has_followed_entry=Exists(matching_answers)).filter(
                 get_active_left_frame_pin_q() | Q(user_id__in=followed_ids)
-                | Q(answers__user_id__in=followed_ids),
-            ).distinct()
+                | Q(has_followed_entry=True),
+            )
 
-    page = Paginator(questions.select_related('user'), 20).get_page(request.GET.get(page_param))
+    rows = questions.select_related('user').only('pk', 'slug', 'question_text', 'user__username')
+    page = Paginator(rows, 20).get_page(request.GET.get(page_param))
 
     def link(**changes):
         query = request.GET.copy()

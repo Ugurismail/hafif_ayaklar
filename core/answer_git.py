@@ -275,6 +275,7 @@ def attach_answer_revision_metadata(answers, current_user=None):
             is_current=True,
         )
         .select_related('created_by')
+        .only('answer_id', 'revision_no', 'is_current', 'created_by__username')
         .annotate(
             answer_revision_count=Coalesce(
                 Subquery(revision_counts, output_field=IntegerField()),
@@ -288,7 +289,9 @@ def attach_answer_revision_metadata(answers, current_user=None):
         .prefetch_related(
             Prefetch(
                 'approvals',
-                queryset=AnswerRevisionApproval.objects.select_related('user'),
+                queryset=AnswerRevisionApproval.objects.select_related('user').only(
+                    'revision_id', 'status', 'user__username',
+                ),
                 to_attr='_metadata_approvals',
             )
         )

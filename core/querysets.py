@@ -59,8 +59,9 @@ def get_today_questions_queryset():
     # Correlated subqueries avoid multiplying every question by all of its
     # answers before pagination. That join became the dominant homepage query
     # as the answer table grew.
-    queryset = Question.objects.annotate(
+    queryset = Question.objects.alias(
         has_recent_answer=Exists(recent_answers),
+    ).annotate(
         answers_count=Coalesce(
             Subquery(answer_counts, output_field=IntegerField()),
             Value(0),

@@ -6,7 +6,8 @@ from collections import Counter
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.db.models import Count, Exists, F, Max, OuterRef, Q
+from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -40,26 +41,24 @@ def _attach_homepage_answer_content(answers):
     cache_keys = []
     for answer in answers:
         is_truncated = len(answer.answer_text or '') > 1000
-        source_text = (
-            truncate_math_safe(answer.answer_text, 1000)
-            if is_truncated
-            else (answer.answer_text or '')
-        )
         updated_token = answer.updated_at.strftime('%Y%m%d%H%M%S%f')
         cache_key = (
             f'homepage:answer-html:{HOMEPAGE_ANSWER_CACHE_VERSION}:'
             f'{answer.id}:{updated_token}:{int(is_truncated)}'
         )
         answer.card_content_is_truncated = is_truncated
-        render_items.append((answer, source_text, cache_key))
+        render_items.append((answer, cache_key))
         cache_keys.append(cache_key)
 
     cached_content = cache.get_many(cache_keys)
     missing_items = []
-    for answer, source_text, cache_key in render_items:
+    for answer, cache_key in render_items:
         if cache_key in cached_content:
             answer.card_rendered_html = mark_safe(cached_content[cache_key])
         else:
+            source_text = answer.answer_text or ''
+            if answer.card_content_is_truncated:
+                source_text = truncate_math_safe(source_text, 1000)
             missing_items.append((answer, source_text, cache_key))
 
     if not missing_items:
@@ -96,6 +95,9 @@ def user_homepage(request):
         for answer in Answer.objects.filter(id__in=selected_answer_ids).select_related(
             'question',
             'user',
+        ).only(
+            'answer_text', 'created_at', 'updated_at', 'upvotes', 'downvotes',
+            'question__slug', 'question__question_text', 'user__username',
         )
     }
     random_items = [
@@ -107,23 +109,18 @@ def user_homepage(request):
     _attach_homepage_answer_content(random_items)
 
     if request.user.is_authenticated:
-        user_child_ids = QuestionRelationship.objects.filter(user=request.user).values_list('child_id', flat=True).distinct()
+        relationships = QuestionRelationship.objects.filter(user=request.user)
+        children = relationships.filter(parent_id=OuterRef('question_id')).order_by().values('parent_id')
         starting_questions_qs = (
             StartingQuestion.objects.filter(user=request.user)
-            .exclude(question_id__in=user_child_ids)
+            .exclude(question_id__in=relationships.values('child_id'))
             .select_related('question')
+            .only('question__slug', 'question__question_text')
             .annotate(
-                total_subquestions=Count(
-                    'question__child_relationships',
-                    filter=Q(question__child_relationships__user=request.user),
-                ),
-                latest_subquestion_date=Max(
-                    'question__child_relationships__created_at',
-                    filter=Q(question__child_relationships__user=request.user),
-                ),
+                total_subquestions=Coalesce(Subquery(children.annotate(n=Count('pk')).values('n')), 0),
+                latest_subquestion_date=Subquery(children.annotate(dt=Max('created_at')).values('dt')),
             )
-            .order_by(F('latest_subquestion_date').desc(nulls_last=True))
-            .select_related('question__user')
+            .order_by(F('latest_subquestion_date').desc(nulls_last=True), 'pk')
         )
         starting_questions = paginate_queryset(starting_questions_qs, request, 'starting_page', 10)
     else:

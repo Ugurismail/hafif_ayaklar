@@ -11,6 +11,7 @@ from urllib.parse import quote_plus, urlparse, unquote
 from html import unescape as html_unescape
 
 from core.content_link_preload import (
+    MAX_CONTENT_ID,
     get_preloaded_definition,
     get_preloaded_question,
     get_preloaded_reference,
@@ -46,7 +47,7 @@ MARKDOWN_INLINE_TOKEN_PATTERNS = (
     ),
 )
 REFERENCE_LINK_PATTERN = re.compile(
-    r'\((?:kaynak|k):(\d+)'
+    r'\((?:kaynak|k):(\d{1,19})'
     r'(?:(?:,\s*sayfa:([^)]+))|(?:\s*s:([^)]+)))?\)',
     re.IGNORECASE,
 )
@@ -138,7 +139,7 @@ def tanim_link(text):
     # Pattern: (tanim:kelime:ID) veya kısa form (t:kelime:ID)
     #  Grup 1 => kelime
     #  Grup 2 => id
-    pattern = re.compile(r'\((?:tanim|t):([^:]+):(\d+)\)')
+    pattern = re.compile(r'\((?:tanim|t):([^:]+):(\d{1,19})\)')
     # Tanım içinde geçen kaynak notlarını popover'da göstermeyelim.
     source_pattern = re.compile(
         r'\((?:kaynak|k):\d+(?:(?:,\s*sayfa:[^)]+)|(?:\s*s:[^)]+))?\)'
@@ -148,6 +149,8 @@ def tanim_link(text):
     def replacer(match):
         question_word = match.group(1).strip()  # "Özgürlük"
         def_id_str    = match.group(2).strip()  # "42"
+        if int(def_id_str) > MAX_CONTENT_ID:
+            return match.group(0)
         definition = definition_cache.get(def_id_str)
         if definition is None and def_id_str not in definition_cache:
             is_preloaded, definition = get_preloaded_definition(def_id_str)
@@ -189,6 +192,31 @@ def tanim_link(text):
 
     return mark_safe(new_text)
 
+
+def _references_for_ids(reference_ids):
+    reference_cache = {}
+    missing_reference_ids = set()
+    for reference_id in reference_ids:
+        if reference_id > MAX_CONTENT_ID:
+            continue
+        is_preloaded, reference = get_preloaded_reference(reference_id)
+        if is_preloaded:
+            reference_cache[reference_id] = reference
+        else:
+            missing_reference_ids.add(reference_id)
+    if missing_reference_ids:
+        reference_cache.update(Reference.objects.only(
+            'id',
+            'author_surname',
+            'author_name',
+            'year',
+            'metin_ismi',
+            'rest',
+            'abbreviation',
+        ).in_bulk(missing_reference_ids))
+    return reference_cache
+
+
 @register.filter
 def reference_link(text):
     """
@@ -207,30 +235,15 @@ def reference_link(text):
         int(match.group(1))
         for match in pattern.finditer(str(text))
     }
-    reference_cache = {}
-    missing_reference_ids = set()
-    for reference_id in reference_ids:
-        is_preloaded, reference = get_preloaded_reference(reference_id)
-        if is_preloaded:
-            reference_cache[reference_id] = reference
-        else:
-            missing_reference_ids.add(reference_id)
-    if missing_reference_ids:
-        reference_cache.update(Reference.objects.only(
-            'id',
-            'author_surname',
-            'author_name',
-            'year',
-            'metin_ismi',
-            'rest',
-            'abbreviation',
-        ).in_bulk(missing_reference_ids))
+    reference_cache = _references_for_ids(reference_ids)
 
     def replace_reference(match):
         nonlocal current_index
         ref_id_str = match.group(1)
         sayfa = match.group(2) or match.group(3)  # Opsiyonel: None veya string (12-14, 123a vs.)
         ref_id = int(ref_id_str)
+        if ref_id > MAX_CONTENT_ID:
+            return match.group(0)
 
         if ref_id not in reference_map:
             reference_map[ref_id] = current_index
@@ -980,6 +993,8 @@ def extract_bibliography(text):
         ref_id_str = match.group(1)
         sayfa = match.group(2) or match.group(3)  # Optional: None or string (12-14, 123a etc.)
         ref_id = int(ref_id_str)
+        if ref_id > MAX_CONTENT_ID:
+            continue
 
         if ref_id not in reference_map:
             reference_map[ref_id] = current_index
@@ -992,7 +1007,7 @@ def extract_bibliography(text):
             if page_str not in reference_pages[ref_id]:
                 reference_pages[ref_id].append(page_str)
 
-    references = Reference.objects.in_bulk(reference_map)
+    references = _references_for_ids(reference_map)
 
     # Build the bibliography list
     bibliography = []
