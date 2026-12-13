@@ -5,7 +5,9 @@
         <div class="container-fluid">
             <!-- Logo ve Marka -->
             <a class="navbar-brand d-flex align-items-center" href="{% url 'user_homepage' %}">
-                <img src="{% static 'imgs/logo.png' %}" alt="Logo" width="30" height="30" class="d-inline-block align-top">
+                <img src="{% static 'imgs/favicon-32.png' %}"
+                     srcset="{% static 'imgs/favicon-32.png' %} 32w, {% static 'imgs/favicon-48.png' %} 48w, {% static 'imgs/apple-touch-icon.png' %} 180w"
+                     sizes="30px" alt="Logo" width="30" height="30" class="d-inline-block align-top">
                 <span class="ms-2">HafifAyaklar</span>
             </a>
             <!-- Mobil için Toggle Butonu -->

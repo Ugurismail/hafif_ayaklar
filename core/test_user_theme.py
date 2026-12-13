@@ -163,6 +163,21 @@ class YakamozThemeTests(Astra63ThemeTests):
     font = 'Gelasio'
 
 
+class KehribarThemeTests(Astra63ThemeTests):
+    preset = 'kehribar'
+    label = 'Kehribar'
+    background = '#F1E8D5'
+    font = 'Besley'
+
+    def test_only_selected_font_is_requested(self):
+        self.client.post(reverse('user_settings'), self.theme)
+        response = self.client.get(reverse('user_homepage'))
+        page = html.fromstring(response.content)
+        self.assertEqual(page.xpath('//link[contains(@href, "fonts.googleapis.com")]/@href'),
+                         ['https://fonts.googleapis.com/css2?family=Besley&display=swap'])
+        self.assertNotContains(response, '@import url("https://fonts.googleapis.com')
+
+
 class FontCatalogTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='font-catalog-test')

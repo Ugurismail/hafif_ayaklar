@@ -797,9 +797,11 @@
 
 
 
+  {% if user.is_authenticated %}
   {% include 'core/link_modal.html' %}
   {% include 'core/kaynak_ref.html' %}
   {% include 'core/reference_modal.html' %}
+  {% endif %}
 
   <!-- Yanıt Silme Modal -->
   <div class="modal fade" id="deleteAnswerModal" tabindex="-1" aria-labelledby="deleteAnswerModalLabel" aria-hidden="true">
@@ -823,6 +825,7 @@
     </div>
   </div>
   <!-- TANIM MODAL -->
+  {% if user.is_authenticated %}
   <div class="modal fade" id="definitionModal" tabindex="-1" aria-labelledby="definitionModalLabel" aria-hidden="true" data-question-slug="{{ question.slug }}">
       <div class="modal-dialog modal-lg"> <!-- modal-lg: genişlik için -->
         <div class="modal-content">
@@ -931,6 +934,7 @@
         </div> <!-- /.modal-content -->
       </div> <!-- /.modal-dialog -->
     </div> <!-- /.modal -->
+  {% endif %}
   <!-- PAYLAŞIM MODAL -->
   <div class="modal fade" id="shareModal" tabindex="-1" aria-labelledby="shareModalLabel" aria-hidden="true">
       <div class="modal-dialog">
@@ -998,7 +1002,7 @@
           });
       });
   </script>
-  <script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text3"></script>
+  {% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text4"></script>{% endif %}
   <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 
   <!-- Okuma (Read More), Kopyala, Paylaş, Yanıt Silme vb. İşlemleri -->

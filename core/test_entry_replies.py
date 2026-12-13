@@ -69,3 +69,53 @@ class EntryRepliesTests(TestCase):
         path = reverse('single_answer', args=[topic.slug, self.entry.pk])
         self.assertEqual(self.client.get(path, headers=self.headers).status_code, 404)
         self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_batch_cursor_preserves_order_even_when_previous_row_is_deleted(self):
+        Answer.objects.bulk_create([
+            Answer(question=self.topic, user=self.author, answer_text=f'Cevap {n}') for n in range(321)
+        ])
+        replies = list(self.topic.answers.exclude(pk=self.entry.pk).order_by('pk'))
+        Answer.objects.filter(question=self.topic).update(created_at=self.entry.created_at)
+        cursor = 'start'
+        for start, stop in [(0, 20), (20, 320), (320, 321)]:
+            response = self.client.get(self.url, headers={**self.headers, 'X-Entry-Cursor': cursor})
+            self.assertEqual(response.context['answers'], replies[start:stop])
+            self.assertIn('X-Entry-Cursor', response['Vary'])
+            self.assertIn('no-store', response['Cache-Control'])
+            cursor = response.get('X-Entry-Next')
+            if start == 0:
+                replies[19].delete()
+        self.assertIsNone(cursor)
+        # Cached v1.4/v1.5 scripts still receive all the remaining replies at once.
+        self.assertEqual(len(self.client.get(self.url, headers=self.headers).context['answers']), 320)
+
+    def test_cursor_must_belong_to_the_focused_entry(self):
+        other = self.reply()
+        for _ in range(20):
+            self.reply()
+        headers = {**self.headers, 'X-Entry-Cursor': 'start'}
+        cursor = self.client.get(self.url, headers=headers)['X-Entry-Next']
+        path = reverse('single_answer', args=[self.topic.slug, other.pk])
+        headers['X-Entry-Cursor'] = cursor
+        self.assertEqual(self.client.get(path, headers=headers).status_code, 404)
+        headers['X-Entry-Cursor'] = cursor + 'x'
+        self.assertEqual(self.client.get(self.url, headers=headers).status_code, 404)
+
+    def test_readers_skip_editor_assets_and_members_keep_the_toolbar(self):
+        self.reply()
+        home = reverse('user_homepage')
+        topic = reverse('question_detail', args=[self.topic.slug])
+        for path in [home, topic, self.url]:
+            response = self.client.get(path)
+            self.assertNotContains(response, 'js/answer_form.js')
+            self.assertNotContains(response, 'id="kaynakRefModal"')
+            self.assertNotContains(response, 'id="diagramEditorModal"')
+            self.assertContains(response, 'html/diagram_modals.html')
+            self.assertContains(response, 'id="shareModal"')
+        self.client.force_login(self.author)
+        self.assertNotContains(self.client.get(home), 'js/answer_form.js')
+        for path in [topic, self.url]:
+            response = self.client.get(path)
+            self.assertContains(response, 'js/answer_form.js', count=1)
+            self.assertContains(response, 'id="kaynakRefModal"', count=1)
+            self.assertContains(response, 'name="answer_text"')

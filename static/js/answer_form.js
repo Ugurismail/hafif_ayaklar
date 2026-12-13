@@ -1422,21 +1422,42 @@ var referenceModalElem = document.getElementById('referenceModal');
     var debounceTimer = null;
 
     function hideDropdown() {
+      clearTimeout(debounceTimer);
+      state.requestToken += 1;
       dropdown.classList.remove('show');
       dropdown.innerHTML = '';
       state.items = [];
       state.activeIndex = -1;
     }
 
+    // The on-screen keyboard shrinks the visual viewport without resizing the page on some phones.
     function positionDropdown() {
+      if (!dropdown.classList.contains('show')) return;
       var rect = textarea.getBoundingClientRect();
-      var top = window.scrollY + rect.bottom + 8;
-      if (top + dropdown.offsetHeight > window.scrollY + window.innerHeight - 16) {
-        top = window.scrollY + rect.top - dropdown.offsetHeight - 8;
-      }
-      dropdown.style.top = top + 'px';
-      dropdown.style.left = (window.scrollX + rect.left) + 'px';
-      dropdown.style.width = Math.min(rect.width, 360) + 'px';
+      var viewport = window.visualViewport;
+      var top = viewport ? viewport.offsetTop : 0;
+      var left = viewport ? viewport.offsetLeft : 0;
+      var width = viewport ? viewport.width : document.documentElement.clientWidth;
+      var height = viewport ? viewport.height : window.innerHeight;
+      var bottom = top + height;
+      var below = bottom - rect.bottom - 16;
+      var above = rect.top - top - 16;
+      var popupWidth = Math.min(Math.max(280, rect.width), 360, width - 16);
+      dropdown.style.width = popupWidth + 'px';
+      dropdown.style.maxHeight = Math.min(280, height - 16, Math.max(88, below, above)) + 'px';
+      var popupHeight = dropdown.offsetHeight;
+      var y = below >= popupHeight || below >= above ? rect.bottom + 8 : rect.top - popupHeight - 8;
+      dropdown.style.top = (window.scrollY + Math.max(top + 8, Math.min(y, bottom - popupHeight - 8))) + 'px';
+      dropdown.style.left = (window.scrollX + Math.max(left + 8, Math.min(rect.left, left + width - popupWidth - 8))) + 'px';
+    }
+
+    var frame;
+    function schedulePosition() {
+      if (frame || !dropdown.classList.contains('show')) return;
+      frame = requestAnimationFrame(function () {
+        frame = null;
+        positionDropdown();
+      });
     }
 
     function getCaretContext() {
@@ -1463,11 +1484,16 @@ var referenceModalElem = document.getElementById('referenceModal');
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'answer-inline-autocomplete-item' + (index === state.activeIndex ? ' active' : '');
-        button.innerHTML =
-          '<span class="answer-inline-autocomplete-main">' +
-            '<span class="answer-inline-autocomplete-label">' + item.label + '</span>' +
-          '</span>' +
-          '<span class="answer-inline-autocomplete-meta">' + item.meta + '</span>';
+        var main = document.createElement('span');
+        main.className = 'answer-inline-autocomplete-main';
+        var label = document.createElement('span');
+        label.className = 'answer-inline-autocomplete-label';
+        label.textContent = item.label;
+        main.appendChild(label);
+        var meta = document.createElement('span');
+        meta.className = 'answer-inline-autocomplete-meta';
+        meta.textContent = item.meta;
+        button.append(main, meta);
         button.addEventListener('mousedown', function (event) {
           event.preventDefault();
           applySelection(item);
@@ -1476,6 +1502,10 @@ var referenceModalElem = document.getElementById('referenceModal');
       });
       dropdown.classList.add('show');
       positionDropdown();
+      var active = dropdown.children[state.activeIndex];
+      if (active) {
+        dropdown.scrollTop = Math.max(0, active.offsetTop + active.offsetHeight - dropdown.clientHeight);
+      }
     }
 
     function applySelection(item) {
@@ -1531,12 +1561,12 @@ var referenceModalElem = document.getElementById('referenceModal');
           renderDropdown();
         })
         .catch(function () {
-          hideDropdown();
+          if (currentToken === state.requestToken) hideDropdown();
         });
     }
 
     function scheduleLookup() {
-      clearTimeout(debounceTimer);
+      hideDropdown();
       debounceTimer = setTimeout(function () {
         var context = getCaretContext();
         if (!context || !context.query.trim()) {
@@ -1559,11 +1589,11 @@ var referenceModalElem = document.getElementById('referenceModal');
     });
 
     textarea.addEventListener('keydown', function (event) {
-      if (!dropdown.classList.contains('show')) return;
       if (event.key === 'Escape') {
         hideDropdown();
         return;
       }
+      if (!dropdown.classList.contains('show')) return;
       if (event.key === 'ArrowDown') {
         event.preventDefault();
         state.activeIndex = (state.activeIndex + 1) % state.items.length;
@@ -1583,9 +1613,12 @@ var referenceModalElem = document.getElementById('referenceModal');
       }
     });
 
-    window.addEventListener('resize', function () {
-      if (dropdown.classList.contains('show')) positionDropdown();
-    });
+    window.addEventListener('resize', schedulePosition);
+    window.addEventListener('scroll', schedulePosition, {passive: true});
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', schedulePosition);
+      window.visualViewport.addEventListener('scroll', schedulePosition);
+    }
     document.addEventListener('click', function (event) {
       if (event.target === textarea || dropdown.contains(event.target)) return;
       hideDropdown();

@@ -3,10 +3,12 @@ Answer page/create/edit/delete views.
 """
 
 from collections import defaultdict
+from datetime import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
+from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, F, Max, Q
@@ -188,15 +190,40 @@ def _entry_card_context(answers, user):
     return {'saved_answer_ids': ids, 'answer_save_dict': counts}
 
 
+def _reply_batch(others, answer_id, cursor):
+    # Older clients expect a single complete fragment. New clients request a
+    # small first paint and then larger batches to limit network round trips.
+    ordered = others.order_by('created_at', 'pk')
+    if cursor is None:
+        return list(ordered), None
+
+    salt = f'entry-replies:{answer_id}'
+    size = 20
+    if cursor != 'start':
+        try:
+            stamp, pk = signing.loads(cursor, salt=salt)
+        except signing.BadSignature as exc:
+            raise Http404 from exc
+        created = datetime.fromisoformat(stamp)
+        ordered = ordered.filter(Q(created_at__gt=created) | Q(created_at=created, pk__gt=pk))
+        size = 300
+
+    rows = list(ordered[:size + 1])
+    if len(rows) <= size:
+        return rows, None
+    last = rows[size - 1]
+    return rows[:size], signing.dumps([last.created_at.isoformat(), last.pk], salt=salt)
+
+
 @never_cache
-@vary_on_headers("X-Entry-Section")
+@vary_on_headers("X-Entry-Section", "X-Entry-Cursor")
 def single_answer(request, slug, answer_id):
     question = get_object_or_404(Question.objects.select_related('user'), slug=slug)
     answers = question.answers.select_related('user')
     others = answers.exclude(pk=answer_id)
     if request.method == 'GET' and request.headers.get('X-Entry-Section') == 'replies':
         get_object_or_404(question.answers.only('pk'), pk=answer_id)
-        replies = list(others.order_by('created_at', 'pk'))
+        replies, next_cursor = _reply_batch(others, answer_id, request.headers.get('X-Entry-Cursor'))
         context = {
             'question': question,
             'answers': replies,
@@ -205,6 +232,8 @@ def single_answer(request, slug, answer_id):
         with preload_content_links(answer.answer_text for answer in replies):
             response = render(request, 'core/_other_answers.html', context)
         response['X-Entry-Section'] = 'replies'
+        if next_cursor:
+            response['X-Entry-Next'] = next_cursor
         return response
 
     focused_answer = get_object_or_404(answers, pk=answer_id)

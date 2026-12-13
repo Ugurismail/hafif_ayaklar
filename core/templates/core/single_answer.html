@@ -575,9 +575,11 @@
   </div>
 </div>
 
+{% if user.is_authenticated %}
 {% include 'core/link_modal.html' %}
 {% include 'core/reference_modal.html' %}
 {% include 'core/kaynak_ref.html' %}
+{% endif %}
 
 <!-- Link Existing Question Modal -->
 {% include 'core/link_existing_question_modal.html' %}
@@ -676,6 +678,7 @@
 </div>
 
 <!-- TANIM MODAL -->
+{% if user.is_authenticated %}
 <div class="modal fade" id="definitionModal" tabindex="-1" aria-labelledby="definitionModalLabel" aria-hidden="true" data-question-slug="{{ question.slug }}">
     <div class="modal-dialog modal-lg"> <!-- modal-lg: genişlik için -->
       <div class="modal-content">
@@ -786,10 +789,11 @@
   </div> <!-- /.modal -->
   
 
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text3"></script>
+{% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text4"></script>{% endif %}
 <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -928,7 +932,7 @@
 {% include "core/_poll_icon_scripts.html" %}
 
 {% if has_other_answers %}
-<script defer src="{% static 'js/entry_replies.js' %}?v={{ STATIC_ASSET_VERSION }}-1"></script>
+<script defer src="{% static 'js/entry_replies.js' %}?v={{ STATIC_ASSET_VERSION }}-2"></script>
 {% endif %}
 
 	   <script>
@@ -1073,12 +1077,10 @@ function updateWordCount(answerId) {
     countElem.textContent = 'Kelime sayısı: ' + count;
 }
 
-// Tüm yanıtlar için başlat
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('[id^=word-count-]').forEach(function(countElem) {
-        var answerId = countElem.id.replace('word-count-', '');
-        updateWordCount(answerId);
-    });
+// Count only the card whose menu is opening, including later reply batches.
+document.addEventListener('show.bs.dropdown', function(event) {
+    const card = event.target.closest('.card[id^="answer-"]');
+    if (card) updateWordCount(card.id.slice('answer-'.length));
 });
 
 document.addEventListener('DOMContentLoaded', function() {

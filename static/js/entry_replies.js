@@ -13,37 +13,68 @@
         button.textContent = open ? 'Tüm yanıtları gizle' : 'Tüm yanıtları göster';
     }
 
-    button.addEventListener('click', async () => {
-        if (button.disabled) return;
-        if (list.childElementCount) {
-            expand(list.hidden);
-            return;
-        }
-        button.disabled = true;
+    let cursor = 'start';
+    let loading = false;
+    let failed = false;
+
+    function enhanceBatch(batch) {
+        window.hafifAyaklarRenderMath?.(batch);
+        if (!window.bootstrap) return;
+        batch.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => bootstrap.Tooltip.getOrCreateInstance(el));
+        batch.querySelectorAll('[data-bs-toggle="popover"]').forEach(el =>
+            bootstrap.Popover.getOrCreateInstance(el, {html: true, container: 'body'}));
+    }
+
+    async function loadReplies() {
+        if (loading || !cursor) return;
+        loading = true;
+        failed = false;
+        button.disabled = !list.childElementCount;
         list.setAttribute('aria-busy', 'true');
         status.textContent = 'Yanıtlar yükleniyor…';
         try {
-            const response = await fetch(location.href, {
-                mode: 'same-origin',
-                headers: {'X-Entry-Section': 'replies', 'X-Requested-With': 'XMLHttpRequest'}
-            });
-            if (!response.ok || response.headers.get('X-Entry-Section') !== 'replies') {
-                throw new Error('Unexpected reply fragment');
-            }
-            list.innerHTML = await response.text();
+            do {
+                const response = await fetch(location.href, {
+                    mode: 'same-origin',
+                    headers: {
+                        'X-Entry-Section': 'replies',
+                        'X-Entry-Cursor': cursor,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                const next = response.headers.get('X-Entry-Next');
+                if (!response.ok || response.headers.get('X-Entry-Section') !== 'replies' || next === cursor) {
+                    throw new Error('Unexpected reply fragment');
+                }
+                const batch = document.createElement('div');
+                batch.innerHTML = await response.text();
+                const first = !list.childElementCount;
+                list.appendChild(batch);
+                cursor = next;
+                if (first) {
+                    expand(true);
+                    button.disabled = false;
+                }
+                enhanceBatch(batch);
+            } while (cursor && !list.hidden);
             status.textContent = '';
-            expand(true);
         } catch {
+            failed = true;
             status.textContent = 'Yanıtlar yüklenemedi. Tekrar deneyebilirsin.';
-            return;
+            button.textContent = 'Yeniden dene';
         } finally {
             list.removeAttribute('aria-busy');
             button.disabled = false;
+            loading = false;
         }
-        window.hafifAyaklarRenderMath?.(list);
-        list.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => bootstrap.Tooltip.getOrCreateInstance(el));
-        list.querySelectorAll('[data-bs-toggle="popover"]').forEach(el =>
-            bootstrap.Popover.getOrCreateInstance(el, {html: true, container: 'body'}));
-        list.querySelectorAll('[id^="word-count-"]').forEach(el => updateWordCount(el.id.slice('word-count-'.length)));
+    }
+
+    button.addEventListener('click', () => {
+        if (button.disabled) return;
+        if (list.childElementCount) {
+            expand(failed || list.hidden);
+            if (list.hidden) return;
+        }
+        return loadReplies();
     });
 })();

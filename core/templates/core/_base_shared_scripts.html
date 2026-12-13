@@ -13,13 +13,17 @@
     {% endif %}
     <script src="{% static 'js/animations.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
     <script src="{% static 'js/dropdown_zindex.js' %}"></script>
+    {% if left_page_param %}
     <script src="{% static 'js/homepage.js' %}?v={{ STATIC_ASSET_VERSION }}-day4"></script>
+    {% endif %}
     {% if user.is_authenticated %}
     <script src="{% static 'js/entry_books.js' %}?v={{ STATIC_ASSET_VERSION }}-quickadd1"></script>
+    <script src="{% static 'js/kenarda_preview.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
     {% endif %}
-	    <script src="{% static 'js/kenarda_preview.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
-    <script defer src="{% static 'js/content_assets.js' %}?v={{ STATIC_ASSET_VERSION }}-1"
-            data-diagram="{% static 'js/diagram_editor.js' %}?v={{ STATIC_ASSET_VERSION }}-diagram22"></script>
+    <script defer src="{% static 'js/content_assets.js' %}?v={{ STATIC_ASSET_VERSION }}-2"
+            data-modals="{% static 'html/diagram_modals.html' %}?v={{ STATIC_ASSET_VERSION }}-1"
+            data-styles="{% static 'css/diagram_editor.css' %}?v={{ STATIC_ASSET_VERSION }}-diagram21"
+            data-diagram="{% static 'js/diagram_editor.js' %}?v={{ STATIC_ASSET_VERSION }}-diagram23"></script>
 
 	    <!-- Navbar küçülme ve transparanlık efekti -->
 	<script>

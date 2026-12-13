@@ -1,5 +1,4 @@
-(function () {
-    'use strict';
+export function setupDiagrams() {
 
     const SVG_NS = 'http://www.w3.org/2000/svg';
     const VIEWPORT_WIDTH = 960;
@@ -3294,37 +3293,6 @@
         instance.show();
     }
 
-    function injectToolbarButtons() {
-        const textareas = Array.from(document.querySelectorAll('textarea[name="answer_text"], textarea[id$="answer_text"]'));
-        const seen = new Set();
-        textareas.forEach((textarea) => {
-            if (seen.has(textarea) || textarea.dataset.diagramEnabled === '1') return;
-            seen.add(textarea);
-            textarea.dataset.diagramEnabled = '1';
-            const form = textarea.closest('form');
-            if (!form) return;
-
-            let toolbar = form.querySelector('.btn-toolbar');
-            if (!toolbar) {
-                toolbar = document.createElement('div');
-                toolbar.className = 'btn-toolbar mb-2';
-                toolbar.setAttribute('role', 'toolbar');
-                textarea.parentNode.insertBefore(toolbar, textarea);
-            }
-
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn btn-sm btn-outline-theme-secondary me-2 diagram-entry-button';
-            button.title = 'Diyagram ekle';
-            button.innerHTML = '<i class="bi bi-diagram-3" aria-hidden="true"></i> Diyagram';
-            button.addEventListener('click', () => openEditor(textarea));
-
-            const imageButton = toolbar.querySelector('.insert-image-btn');
-            if (imageButton) imageButton.insertAdjacentElement('afterend', button);
-            else toolbar.appendChild(button);
-        });
-    }
-
     document.querySelectorAll('[data-diagram-template]').forEach((button) => {
         button.addEventListener('click', () => selectTemplate(button.dataset.diagramTemplate));
     });
@@ -4477,8 +4445,7 @@
         bootstrap.Modal.getInstance(viewerModal).hide();
     });
 
-    decoratePublishedDiagrams();
-    restoreDiagramCollapseState();
+
 
     function diagramFileName() {
         return (viewerTitle.textContent || 'diyagram')
@@ -4813,6 +4780,12 @@
         window.requestAnimationFrame(() => openEditor(textarea, marker.encoded));
     }
 
-    injectToolbarButtons();
     openRequestedDiagramFromUrl();
-})();
+    return {
+        openEditor,
+        render(root) {
+            decoratePublishedDiagrams(root);
+            restoreDiagramCollapseState(root);
+        }
+    };
+}
