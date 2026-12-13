@@ -1,47 +1,25 @@
 {% extends 'core/base.html' %}
 {% load static %}
-{% load custom_tags %}
-{% load instance_of %}
-{% load markdownify %}
 
 {% block extra_css %}
+{% if active_tab == 'visitor-trend' %}
 <link rel="stylesheet" href="{% static 'css/visitor_statistics.css' %}?v=2">
+{% endif %}
 {% endblock extra_css %}
 
 {% block content %}
 <div class="container mt-5">
     <h1>Site İstatistikleri</h1>
+    <nav class="nav nav-tabs" id="statisticsTab" aria-label="İstatistik bölümleri">
+        {% for key, label in statistics_tabs %}
+        <a class="nav-link{% if active_tab == key %} active{% endif %}" id="{{ key }}-tab"
+           href="{% querystring tab=key %}"{% if active_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
 
-    <!-- Nav Tabs -->
-    <ul class="nav nav-tabs" id="statisticsTab" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link {% if active_tab == 'word-analysis' %}active{% endif %}" id="word-analysis-tab" data-bs-toggle="tab" data-bs-target="#word-analysis" type="button" role="tab" aria-controls="word-analysis" aria-selected="{% if active_tab == 'word-analysis' %}true{% else %}false{% endif %}">Kelime Analizi</button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link {% if active_tab == 'general' %}active{% endif %}" id="general-tab" data-bs-toggle="tab" data-bs-target="#general" type="button" role="tab" aria-controls="general" aria-selected="{% if active_tab == 'general' %}true{% else %}false{% endif %}">Genel</button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <a class="nav-link {% if active_tab == 'visitor-trend' %}active{% endif %}" id="visitor-trend-tab" data-bs-toggle="tab" href="#visitor-trend" role="tab" aria-controls="visitor-trend" aria-selected="{% if active_tab == 'visitor-trend' %}true{% else %}false{% endif %}">Ziyaretçiler</a>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link {% if active_tab == 'users' %}active{% endif %}" id="users-tab" data-bs-toggle="tab" data-bs-target="#users" type="button" role="tab" aria-controls="users" aria-selected="{% if active_tab == 'users' %}true{% else %}false{% endif %}">Kullanıcılar</button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link {% if active_tab == 'questions-answers' %}active{% endif %}" id="questions-answers-tab" data-bs-toggle="tab" data-bs-target="#questions-answers" type="button" role="tab" aria-controls="questions-answers" aria-selected="{% if active_tab == 'questions-answers' %}true{% else %}false{% endif %}">Sorular & Yanıtlar</button>
-        </li>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link {% if active_tab == 'likes-saves' %}active{% endif %}" id="likes-saves-tab" data-bs-toggle="tab" data-bs-target="#likes-saves" type="button" role="tab" aria-controls="likes-saves" aria-selected="{% if active_tab == 'likes-saves' %}true{% else %}false{% endif %}">Beğeniler & Kaydetmeler</button>
-        </li>
-        <!-- Kaynaklar sekmesi için <a> etiketi kullanılıyor -->
-        <li class="nav-item" role="presentation">
-            <a class="nav-link {% if active_tab == 'references' %}active{% endif %}" id="references-tab" data-bs-toggle="tab" href="#references" role="tab" aria-controls="references" aria-selected="{% if active_tab == 'references' %}true{% else %}false{% endif %}">Kaynaklar</a>
-        </li>
-    </ul>
-
-    <!-- Tab Content -->
     <div class="tab-content mt-3" id="statisticsTabContent">
-        <!-- Kelime Analizi Tab -->
-        <div class="tab-pane fade {% if active_tab == 'word-analysis' %}show active{% endif %}" id="word-analysis" role="tabpanel" aria-labelledby="word-analysis-tab">
+        {% if active_tab == 'word-analysis' %}
+        <div class="tab-pane show active" id="word-analysis" role="region" aria-labelledby="word-analysis-tab">
             <h3 class="mt-3">Kelime Arama</h3>
             <!-- Kelime Arama Formu -->
             <form method="get" action="{% url 'site_statistics' %}" class="mb-4">
@@ -71,8 +49,8 @@
             </ol>
         </div>
 
-        <!-- Genel Tab -->
-        <div class="tab-pane fade {% if active_tab == 'general' %}show active{% endif %}" id="general" role="tabpanel" aria-labelledby="general-tab">
+        {% elif active_tab == 'general' %}
+        <div class="tab-pane show active" id="general" role="region" aria-labelledby="general-tab">
             <div class="row mt-3">
                 <div class="col-md-3 mb-3">
                     <div class="card">
@@ -141,13 +119,13 @@
             </div>
         </div>
 
-        <!-- Ziyaretçi Trendi Tab -->
-        <div class="tab-pane fade {% if active_tab == 'visitor-trend' %}show active{% endif %}" id="visitor-trend" role="tabpanel" aria-labelledby="visitor-trend-tab">
+        {% elif active_tab == 'visitor-trend' %}
+        <div class="tab-pane show active" id="visitor-trend" role="region" aria-labelledby="visitor-trend-tab">
             {% include 'core/_visitor_statistics.html' %}
         </div>
 
-        <!-- Kullanıcılar Tab -->
-        <div class="tab-pane fade {% if active_tab == 'users' %}show active{% endif %}" id="users" role="tabpanel" aria-labelledby="users-tab">
+        {% elif active_tab == 'users' %}
+        <div class="tab-pane show active" id="users" role="region" aria-labelledby="users-tab">
             <h3 class="mt-3">En Çok Soru Soran/Başlık Açan Kullanıcılar</h3>
             <ul class="mb-4">
                 {% for user in top_question_users %}
@@ -162,8 +140,8 @@
             </ul>
         </div>
 
-        <!-- Sorular & Yanıtlar Tab -->
-        <div class="tab-pane fade {% if active_tab == 'questions-answers' %}show active{% endif %}" id="questions-answers" role="tabpanel" aria-labelledby="questions-answers-tab">
+        {% elif active_tab == 'questions-answers' %}
+        <div class="tab-pane show active" id="questions-answers" role="region" aria-labelledby="questions-answers-tab">
             <h3 class="mt-3 mb-3">En Çok Beğenilen Sorular</h3>
             <div class="list-group mb-4">
                 {% for question in top_liked_questions %}
@@ -196,8 +174,8 @@
             </div>
         </div>
 
-        <!-- Beğeniler & Kaydetmeler Tab -->
-        <div class="tab-pane fade {% if active_tab == 'likes-saves' %}show active{% endif %}" id="likes-saves" role="tabpanel" aria-labelledby="likes-saves-tab">
+        {% elif active_tab == 'likes-saves' %}
+        <div class="tab-pane show active" id="likes-saves" role="region" aria-labelledby="likes-saves-tab">
             <h3 class="mt-3">En Çok Kaydedilen Sorular</h3>
             <ul class="mb-4">
                 {% for question in top_saved_questions %}
@@ -212,8 +190,8 @@
             </ul>
         </div>
 
-        <!-- Kaynaklar Tab -->
-        <div class="tab-pane fade {% if active_tab == 'references' %}show active{% endif %}" id="references" role="tabpanel" aria-labelledby="references-tab">
+        {% elif active_tab == 'references' %}
+        <div class="tab-pane show active" id="references" role="region" aria-labelledby="references-tab">
             <h3 class="mt-3">En Çok Kullanılan Kaynaklar</h3>
             <!-- Dinamik Arama -->
             <div class="mb-3">
@@ -293,92 +271,19 @@
                 <p>Henüz kaynak kullanılmamış.</p>
             {% endif %}
         </div>
+        {% endif %}
     </div>
 </div>
-{% include 'core/_reference_usage_modal.html' %}
+{% if active_tab == 'references' %}{% include 'core/_reference_usage_modal.html' %}{% endif %}
 {% endblock content %}
 
 {% block extra_js %}
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+{% if active_tab == 'visitor-trend' %}
 <script defer src="{% static 'js/visitor_statistics.js' %}?v=1"></script>
-<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text3"></script>
-<script src="{% static 'js/vote_save.js' %}"></script>
+{% elif active_tab == 'references' %}
 <script src="{% static 'js/reference_usage_modal.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // Sekme seçim ve URL güncelleme
-    function getTabTarget(element) {
-        return element.getAttribute('data-bs-target') || element.getAttribute('href') || '';
-    }
-
-    var params = new URLSearchParams(window.location.search);
-    var initialTab = params.get('tab') || 'word-analysis';
-    var tabTriggerEl = null;
-    document.querySelectorAll('#statisticsTab .nav-link').forEach(function(link) {
-        if (getTabTarget(link) === '#' + initialTab) {
-            tabTriggerEl = link;
-        }
-    });
-    if (tabTriggerEl) {
-        var tab = bootstrap.Tab.getOrCreateInstance(tabTriggerEl);
-        tab.show();
-    }
-
-    var tabLinks = document.querySelectorAll('#statisticsTab .nav-link');
-    tabLinks.forEach(function(link) {
-        link.addEventListener('shown.bs.tab', function(e) {
-            var target = getTabTarget(e.target);
-            if (!target) return;
-            var newTab = target.replace('#', '');
-            var newUrl = new URL(window.location.href);
-            newUrl.searchParams.set('tab', newTab);
-            history.pushState({}, '', newUrl.pathname + '?' + newUrl.searchParams.toString());
-        });
-    });
-
-    // Profil fotoğrafı önizleme
-    var fileInput = document.getElementById('id_photo');
-    var previewContainer = document.getElementById('new-photo-preview-container');
-    var previewImage = document.getElementById('new-photo-preview');
-    if (fileInput) {
-        fileInput.addEventListener('change', function() {
-            var file = this.files[0];
-            if (file) {
-                var reader = new FileReader();
-                reader.onload = function(e) {
-                    previewContainer.style.display = 'block';
-                    previewImage.src = e.target.result;
-                };
-                reader.readAsDataURL(file);
-            } else {
-                previewContainer.style.display = 'none';
-                previewImage.src = '#';
-            }
-        });
-    }
-
-    // Sabitlenmiş girdi "read-more" işlevi
-    var readMoreLinks = document.querySelectorAll('.read-more');
-    readMoreLinks.forEach(function(link) {
-        link.addEventListener('click', function(event) {
-            event.preventDefault();
-            var answerId = link.getAttribute('data-answer-id');
-            var summary = document.getElementById('answer-summary-' + answerId);
-            var fullText = document.getElementById('answer-full-' + answerId);
-            if (summary && fullText) {
-                if (summary.style.display === 'none') {
-                    summary.style.display = 'block';
-                    fullText.style.display = 'none';
-                    link.textContent = 'Tamamını oku';
-                } else {
-                    summary.style.display = 'none';
-                    fullText.style.display = 'block';
-                    link.textContent = 'Daha az göster';
-                }
-            }
-        });
-    });
-
     // Dinamik kaynak araması (AJAX ile backend'den ara)
     var referenceSearchInput = document.getElementById('referenceSearch');
     var searchTimeout = null;
@@ -455,4 +360,5 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+{% endif %}
 {% endblock extra_js %}

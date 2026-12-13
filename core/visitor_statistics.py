@@ -34,6 +34,10 @@ def _summary(visits):
     return {**row, "unique": row["members"] + row["guests"]}
 
 
+def today_visitors():
+    return _summary(_visits().filter(date=timezone.localdate()))
+
+
 def _period(day, group):
     if group == "week":
         return day - timedelta(days=day.weekday())

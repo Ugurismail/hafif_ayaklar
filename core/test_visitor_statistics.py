@@ -107,7 +107,7 @@ class VisitTests(TestCase):
         self.assertNotIn(COOKIE, c.get(reverse("admin:login")).cookies)
         for changes in ({"HTTP_DNT": "1"}, {"HTTP_SEC_GPC": "1"}, {"HTTP_SEC_PURPOSE": "prefetch"},
                         {"HTTP_SEC_FETCH_DEST": "empty"}, {"HTTP_USER_AGENT": "Googlebot/1"}):
-            response = c.get(reverse("site_statistics"), **changes)
+            response = c.get(reverse("site_statistics"), {"tab": "visitor-trend"}, **changes)
             self.assertNotIn(COOKIE, response.cookies)
             self.assertEqual(response.context["today_visitors"]["unique"], 0)
         self.assertFalse(VisitSession.objects.exists())
@@ -145,7 +145,7 @@ class VisitTests(TestCase):
     def test_viewing_and_filtering_statistics_does_not_count_the_reader(self):
         self.client.force_login(self.user)
         url = reverse("site_statistics")
-        for params in ({"tab": "visitor-trend"}, {}, {"visitor_group": "week"}):
+        for params in ({"tab": "visitor-trend"}, {"tab": "visitor-trend", "visitor_group": "week"}):
             page = self.client.get(url, params, **HEADERS)
             self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 0, "unique": 0})
             self.assertEqual(page.context["visitor_series"], [])
@@ -184,17 +184,17 @@ class VisitTests(TestCase):
         self.client.cookies[COOKIE] = "4d49b119-73b1-44c7-9617-14bf29467ee5"
         self.assertEqual(self.client.get(self.url, **HEADERS).status_code, 200)
         self.assertEqual(VisitSession.objects.count(), 1)
-        page = self.client.get(reverse("site_statistics"), **HEADERS)
+        page = self.client.get(reverse("site_statistics"), {"tab": "visitor-trend"}, **HEADERS)
         self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
         self.assertEqual(VisitSession.objects.count(), 1)
 
     def test_statistics_does_not_reclassify_guest_until_a_site_page_is_opened(self):
         c = self.guest()
         c.force_login(self.user)
-        page = c.get(reverse("site_statistics"), **HEADERS)
+        page = c.get(reverse("site_statistics"), {"tab": "visitor-trend"}, **HEADERS)
         self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 1, "unique": 1})
         c.get(reverse("user_homepage"))
-        page = c.get(reverse("site_statistics"))
+        page = c.get(reverse("site_statistics"), {"tab": "visitor-trend"})
         self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
         self.assertEqual(VisitSession.objects.count(), 1)
 

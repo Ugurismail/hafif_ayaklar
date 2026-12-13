@@ -2,17 +2,15 @@
 
 import random
 from collections import Counter
-from itertools import chain
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.db.models import Q, Count, Max, F
+from django.db.models import Count, Exists, F, Max, OuterRef, Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
-from ..visitor_statistics import visitor_report
 
 from ..answer_git import attach_answer_revision_metadata, render_answer_content_html
 from ..content_link_preload import preload_content_links
@@ -22,6 +20,7 @@ from ..left_frame import left_frame_context
 from ..services import VoteSaveService
 from ..templatetags.custom_tags import truncate_math_safe
 from ..utils import build_reference_usage_counts, paginate_queryset
+from ..visitor_statistics import today_visitors, visitor_report
 from ..word_statistics import excluded_word_set, normalize_word, word_tokens
 
 HOMEPAGE_ANSWER_CACHE_SECONDS = 120
@@ -147,93 +146,120 @@ def user_homepage(request):
     return render(request, 'core/user_homepage.html', context)
 
 
+STATISTICS_TABS = {
+    'word-analysis': 'Kelime Analizi',
+    'general': 'Genel',
+    'visitor-trend': 'Ziyaretçiler',
+    'users': 'Kullanıcılar',
+    'questions-answers': 'Sorular & Yanıtlar',
+    'likes-saves': 'Beğeniler & Kaydetmeler',
+    'references': 'Kaynaklar',
+}
+
+
+def _text_statistics(params, *, frequencies):
+    counts = Counter()
+    total_words = total_characters = 0
+    totals = {}
+    for model, field, key in ((Question, 'question_text', 'total_questions'),
+                              (Answer, 'answer_text', 'total_answers')):
+        total = 0
+        for text in model.objects.values_list(field, flat=True).iterator(chunk_size=500):
+            total += 1
+            if text:
+                total_characters += len(text)
+                words = word_tokens(text)
+                total_words += len(words)
+                if frequencies:
+                    counts.update(words)
+        totals[key] = total
+
+    entries = totals['total_questions'] + totals['total_answers']
+    totals.update(
+        total_words=total_words,
+        total_characters=total_characters,
+        avg_words_per_entry=round(total_words / entries, 2) if entries else 0,
+        avg_chars_per_entry=round(total_characters / entries, 2) if entries else 0,
+    )
+    if frequencies:
+        query = normalize_word(params.get('search_word', ''))
+        search_count = counts[query] if query else None
+        raw = params.get('exclude_words', '')
+        excluded = excluded_word_set(raw)
+        for word in excluded:
+            counts.pop(word, None)
+        totals.update(
+            top_words=counts.most_common(10),
+            search_word=query, search_word_count=search_count,
+            exclude_words=', '.join(sorted(excluded)), exclude_words_input=raw,
+        )
+    return totals
+
+
+def _general_statistics(params):
+    totals = _text_statistics(params, frequencies=False)
+    # A join across both relations multiplies every author's questions by their answers.
+    contributors = User.objects.filter(
+        Exists(Question.objects.filter(user_id=OuterRef('pk'))) |
+        Exists(Answer.objects.filter(user_id=OuterRef('pk')))
+    ).count()
+    entries = totals['total_questions'] + totals['total_answers']
+    votes = Vote.objects.aggregate(
+        total_likes=Count('pk', filter=Q(value=1)),
+        total_dislikes=Count('pk', filter=Q(value=-1)),
+    )
+    return {
+        **totals, **votes,
+        'user_count': contributors,
+        'avg_entries_per_user': round(entries / contributors, 2) if contributors else 0,
+        'total_references_count': Reference.objects.count(),
+        'today_visitors': today_visitors(),
+    }
+
+
+def _reference_statistics(request):
+    counts = build_reference_usage_counts(use_cache=False)
+    # Rank lightweight IDs and only hydrate the selected page of references.
+    ids = sorted(Reference.objects.values_list('pk', flat=True),
+                 key=lambda pk: (counts[pk], pk), reverse=True)
+    page = paginate_queryset(ids, request, 'reference_page', 20)
+    references = Reference.objects.in_bulk(page.object_list)
+    page.object_list = [references[pk] for pk in page.object_list if pk in references]
+    for ref in page.object_list:
+        ref.usage_count = counts[ref.pk]
+    return page
+
+
 @login_required
 def site_statistics(request):
-    active_tab = request.GET.get('tab', 'word-analysis')
-
-    user_count = User.objects.filter(Q(questions__isnull=False) | Q(answers__isnull=False)).distinct().count()
-    total_questions = Question.objects.count()
-    total_answers = Answer.objects.count()
-    total_likes = Vote.objects.filter(value=1).count()
-    total_dislikes = Vote.objects.filter(value=-1).count()
-
-    top_question_users = User.objects.annotate(question_count=Count('questions')).order_by('-question_count')[:5]
-    top_answer_users = User.objects.annotate(answer_count=Count('answers')).order_by('-answer_count')[:5]
-    top_liked_questions = Question.objects.annotate(like_count=F('upvotes')).order_by('-like_count')[:5]
-    top_liked_answers = Answer.objects.annotate(like_count=F('upvotes')).order_by('-like_count')[:5]
-    top_saved_questions = Question.objects.annotate(save_count=Count('saveditem')).order_by('-save_count')[:5]
-    top_saved_answers = Answer.objects.annotate(save_count=Count('saveditem')).order_by('-save_count')[:5]
-
-    question_texts = list(Question.objects.values_list('question_text', flat=True))
-    answer_texts = list(Answer.objects.values_list('answer_text', flat=True))
-
-    all_texts = []
-    word_counts = Counter()
-    total_words = 0
-    total_characters = 0
-
-    for text in chain(question_texts, answer_texts):
-        all_texts.append(text)
-        if not text:
-            continue
-        total_characters += len(text)
-        words = word_tokens(text)
-        total_words += len(words)
-        word_counts.update(words)
-
-    reference_usage_counts = build_reference_usage_counts(answer_texts=answer_texts, use_cache=False)
-
-    exclude_words_input = request.GET.get('exclude_words', '')
-    exclude_words = excluded_word_set(exclude_words_input)
-
-    filtered_word_counts = Counter({word: count for word, count in word_counts.items() if word not in exclude_words})
-    top_words = filtered_word_counts.most_common(10)
-
-    search_word = normalize_word(request.GET.get('search_word', ''))
-    search_word_count = None
-    if search_word:
-        search_word_count = word_counts.get(search_word, 0)
-
-    all_references = list(Reference.objects.all())
-    for ref in all_references:
-        ref.usage_count = reference_usage_counts.get(ref.id, 0)
-
-    all_references.sort(key=lambda ref: (ref.usage_count, ref.id), reverse=True)
-    top_references = paginate_queryset(all_references, request, 'reference_page', 20)
-
-    total_entries = len(all_texts)
-    avg_words_per_entry = round(total_words / total_entries, 2) if total_entries else 0
-    avg_chars_per_entry = round(total_characters / total_entries, 2) if total_entries else 0
-    avg_entries_per_user = round(total_entries / user_count, 2) if user_count else 0
-    total_references_count = Reference.objects.count()
-
-    context = {
-        'active_tab': active_tab,
-        **visitor_report(request.GET),
-        'user_count': user_count,
-        'total_questions': total_questions,
-        'total_answers': total_answers,
-        'total_likes': total_likes,
-        'total_dislikes': total_dislikes,
-        'total_references_count': total_references_count,
-        'top_question_users': top_question_users,
-        'top_answer_users': top_answer_users,
-        'top_liked_questions': top_liked_questions,
-        'top_liked_answers': top_liked_answers,
-        'top_saved_questions': top_saved_questions,
-        'top_saved_answers': top_saved_answers,
-        'top_words': top_words,
-        'search_word_count': search_word_count,
-        'search_word': search_word,
-        'exclude_words': ', '.join(sorted(exclude_words)),
-        'exclude_words_input': exclude_words_input,
-        'top_references': top_references,
-        'total_words': total_words,
-        'total_characters': total_characters,
-        'avg_words_per_entry': avg_words_per_entry,
-        'avg_chars_per_entry': avg_chars_per_entry,
-        'avg_entries_per_user': avg_entries_per_user,
-    }
+    tab = request.GET.get('tab')
+    if tab not in STATISTICS_TABS:
+        tab = 'word-analysis'
+    context = {'active_tab': tab, 'statistics_tabs': STATISTICS_TABS.items()}
+    if tab == 'visitor-trend':
+        context.update(visitor_report(request.GET))
+    elif tab == 'word-analysis':
+        context.update(_text_statistics(request.GET, frequencies=True))
+    elif tab == 'general':
+        context.update(_general_statistics(request.GET))
+    elif tab == 'users':
+        context.update(
+            top_question_users=User.objects.annotate(question_count=Count('questions')).order_by('-question_count')[:5],
+            top_answer_users=User.objects.annotate(answer_count=Count('answers')).order_by('-answer_count')[:5],
+        )
+    elif tab == 'questions-answers':
+        context.update(
+            top_liked_questions=Question.objects.annotate(like_count=F('upvotes')).order_by('-like_count')[:5],
+            top_liked_answers=Answer.objects.select_related('question', 'user').annotate(
+                like_count=F('upvotes')).order_by('-like_count')[:5],
+        )
+    elif tab == 'likes-saves':
+        context.update(
+            top_saved_questions=Question.objects.annotate(save_count=Count('saveditem')).order_by('-save_count')[:5],
+            top_saved_answers=Answer.objects.annotate(save_count=Count('saveditem')).order_by('-save_count')[:5],
+        )
+    elif tab == 'references':
+        context['top_references'] = _reference_statistics(request)
     return render(request, 'core/site_statistics.html', context)
 
 
