@@ -80,6 +80,10 @@ class Gpt56ThemeTests(TestCase):
 
 
 class AstraThemeTests(TestCase):
+    preset = 'astra'
+    label = 'Astra'
+    background = '#F4F6F7'
+
     def setUp(self):
         # Homepage's shared ID cache outlives Django's per-test database rollback.
         cache.clear()
@@ -88,11 +92,11 @@ class AstraThemeTests(TestCase):
         self.other = get_user_model().objects.create_user(username='other-theme')
         self.client.force_login(self.user)
         self.response = self.client.get(reverse('user_settings'))
-        source = self.response.content.decode().split('"astra":', 1)[1].lstrip()
+        source = self.response.content.decode().split(f'"{self.preset}":', 1)[1].lstrip()
         self.theme, _ = json.JSONDecoder().raw_decode(source)
 
     def test_preset_is_available_with_system_font_and_existing_themes(self):
-        self.assertContains(self.response, '<option value="astra">Astra</option>')
+        self.assertContains(self.response, f'<option value="{self.preset}">{self.label}</option>')
         self.assertContains(self.response, 'value="default"')
         self.assertContains(self.response, 'value="gpt56"')
         self.assertEqual(self.theme['font_family'], 'Georgia')
@@ -111,7 +115,7 @@ class AstraThemeTests(TestCase):
         self.assertEqual(profile.invitation_quota, quota)
         self.other.userprofile.refresh_from_db()
         self.assertEqual(self.other.userprofile.background_color, previous)
-        self.assertContains(self.client.get(reverse('user_homepage')), '--background-color: #F4F6F7')
+        self.assertContains(self.client.get(reverse('user_homepage')), f'--background-color: {self.background}')
         self.client.post(reverse('user_settings'), {'reset': '1'})
         profile.refresh_from_db()
         self.assertEqual(profile.background_color, '#F5F0E6')
@@ -130,6 +134,17 @@ class AstraThemeTests(TestCase):
         for foreground, background in pairs:
             light, dark = sorted([luminance(self.theme[foreground]), luminance(self.theme[background])], reverse=True)
             self.assertGreaterEqual((light + .05) / (dark + .05), 4.5, foreground)
+
+
+class Astra63ThemeTests(AstraThemeTests):
+    preset = 'astra_6_3'
+    label = 'Astra 6-3'
+    background = '#F3F1F7'
+
+    def test_preset_covers_every_astra_setting(self):
+        source = self.response.content.decode().split('"astra":', 1)[1].lstrip()
+        astra, _ = json.JSONDecoder().raw_decode(source)
+        self.assertEqual(self.theme.keys(), astra.keys())
 
 
 class FontCatalogTests(TestCase):

@@ -393,7 +393,7 @@ def collapsible_images(text):
             '<span class="answer-image-summary-label">Gorsel</span>'
             f'<span class="answer-image-summary-name">{safe_name}</span>'
             '</span>'
-            f'<img class="answer-image-summary-thumb" src="{safe_src}" alt="{safe_alt}" loading="lazy" decoding="async">'
+            f'<img class="answer-image-summary-thumb" width="42" height="42" src="{safe_src}" alt="{safe_alt}" loading="lazy" decoding="async">'
             '</summary>'
             '<div class="answer-image-content">'
             f'<img class="answer-image-enlargeable" src="{safe_src}" alt="{safe_alt}" loading="lazy" decoding="async">'

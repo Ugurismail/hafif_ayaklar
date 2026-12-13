@@ -18,59 +18,8 @@
     <script src="{% static 'js/entry_books.js' %}?v={{ STATIC_ASSET_VERSION }}-quickadd1"></script>
     {% endif %}
 	    <script src="{% static 'js/kenarda_preview.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
-        <script defer src="{% static 'js/diagram_editor.js' %}?v={{ STATIC_ASSET_VERSION }}-diagram22"></script>
-
-	        <script>
-	            (function () {
-	                const pending = [];
-                    let mathReady = false;
-
-	                window.hafifAyaklarRenderMath = function (root) {
-	                    const target = root || document.body;
-	                    if (!window.MathJax || typeof window.MathJax.typesetPromise !== 'function' || !mathReady) {
-	                        pending.push(target);
-	                        return;
-	                    }
-	                    try {
-	                        window.MathJax.typesetPromise([target]);
-	                    } catch (e) {
-	                        // silent
-	                    }
-	                };
-
-	                window.__hafifAyaklarMathPending = pending;
-                    window.__hafifAyaklarSetMathReady = function () { mathReady = true; };
-	            })();
-
-		            window.MathJax = {
-		                tex: {
-	                    inlineMath: [['$', '$']],
-	                    displayMath: [['$$', '$$']],
-	                    processEscapes: true,
-	                },
-	                options: {
-	                    skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'],
-	                },
-	                startup: {
-	                    typeset: false,
-	                    ready: () => {
-	                        MathJax.startup.defaultReady();
-                            if (typeof window.__hafifAyaklarSetMathReady === 'function') {
-                                window.__hafifAyaklarSetMathReady();
-                            }
-	                        const roots = window.__hafifAyaklarMathPending || [];
-	                        window.__hafifAyaklarMathPending = [];
-                            const uniqueRoots = [document.body, ...roots.filter(Boolean)];
-                            try {
-                                MathJax.typesetPromise(uniqueRoots);
-                            } catch (e) {
-                                // silent
-                            }
-	                    },
-	                },
-	            };
-	        </script>
-        <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script defer src="{% static 'js/content_assets.js' %}?v={{ STATIC_ASSET_VERSION }}-1"
+            data-diagram="{% static 'js/diagram_editor.js' %}?v={{ STATIC_ASSET_VERSION }}-diagram22"></script>
 
 	    <!-- Navbar küçülme ve transparanlık efekti -->
 	<script>

@@ -2740,7 +2740,7 @@ a.hashtag-link:hover {
     display: block;
     clear: both;
     margin: 1.25rem 0 1.75rem;
-    max-width: min(760px, 95vw);
+    max-width: min(760px, 100%);
     border: 1px solid var(--border-color);
     border-radius: 8px;
     background-color: color-mix(in srgb, var(--text-color) 2%, transparent);
@@ -2814,7 +2814,7 @@ a.hashtag-link:hover {
 
 .answer-image-content img {
     display: block;
-    max-width: min(720px, 92vw);
+    max-width: min(720px, 100%);
     max-height: 640px;
     width: auto;
     height: auto;
@@ -2831,7 +2831,7 @@ a.hashtag-link:hover {
     display: block;
     clear: both;
     margin: 0.55rem 0;
-    max-width: min(720px, 92vw);
+    max-width: min(720px, 100%);
     max-height: 640px;
     width: auto;
     height: auto;
@@ -3484,5 +3484,60 @@ a.hashtag-link:hover {
 
     #navbarNav .badge {
         z-index: 1;
+    }
+}
+
+/* Keep wide entry content inside its card. Scroll only the wide object. */
+.answer-text,
+.question-layout-container .action > h1,
+.bibliography-section,
+.card-body .action > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.answer-text :is(table, pre, mjx-container[display="true"]) {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.answer-text table {
+    display: block;
+    overflow-wrap: normal;
+}
+.answer-text mjx-container:not([display="true"]) {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+}
+@media (max-width: 767.98px) {
+    .card-body .action.d-flex {
+        flex-wrap: wrap;
+        row-gap: .25rem;
+    }
+    .card-body .action > .text-end {
+        margin-left: auto;
+    }
+    .card-body .action :is(.vote-btn, .save-btn, .dropdown-toggle-dots, .delete-answer-btn, .entry-book-quick-add-btn, a[title="Düzenle"]) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 26px;
+        min-height: 32px;
+        vertical-align: middle;
+    }
+    .question-layout-container .dropdown-menu,
+    .modal-body .dropdown-menu {
+        max-width: calc(100vw - 2rem);
+    }
+    .question-layout-container .dropdown-item,
+    .modal-body .dropdown-item {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .btn-toolbar[role="toolbar"] .btn {
+        min-height: 36px;
+    }
+    .modal-body :is(textarea, input, select) {
+        max-width: 100%;
     }
 }

@@ -13,6 +13,7 @@ from django.db.models import Count, F, Max, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.vary import vary_on_headers
 from django.views.decorators.http import require_GET, require_safe
 
 from ..answer_drafts import editor_context, finish_publication, publish_answer, render_editor
@@ -180,23 +181,39 @@ def delete_answer(request, answer_id):
     return redirect(next_url)
 
 
+def _entry_card_context(answers, user):
+    attach_answer_revision_metadata(answers, current_user=user)
+    VoteSaveService.annotate_user_votes(answers, user, Answer)
+    ids, counts = VoteSaveService.get_save_info(answers, user, Answer)
+    return {'saved_answer_ids': ids, 'answer_save_dict': counts}
+
+
+@never_cache
+@vary_on_headers("X-Entry-Section")
 def single_answer(request, slug, answer_id):
     question = get_object_or_404(Question.objects.select_related('user'), slug=slug)
+    answers = question.answers.select_related('user')
+    others = answers.exclude(pk=answer_id)
+    if request.method == 'GET' and request.headers.get('X-Entry-Section') == 'replies':
+        get_object_or_404(question.answers.only('pk'), pk=answer_id)
+        replies = list(others.order_by('created_at', 'pk'))
+        context = {
+            'question': question,
+            'answers': replies,
+            **_entry_card_context(replies, request.user),
+        }
+        with preload_content_links(answer.answer_text for answer in replies):
+            response = render(request, 'core/_other_answers.html', context)
+        response['X-Entry-Section'] = 'replies'
+        return response
 
+    focused_answer = get_object_or_404(answers, pk=answer_id)
     left_context = left_frame_context(request, 'q_page')
-
-    all_answers = list(question.answers.select_related('user'))
-    focused_answer = next((answer for answer in all_answers if answer.id == answer_id), None)
-    if focused_answer is None:
-        raise Http404
-    attach_answer_revision_metadata(all_answers, current_user=request.user)
+    card_context = _entry_card_context([focused_answer], request.user)
     focused_current_revision = focused_answer.current_revision
     focused_open_suggestions = list(
         focused_answer.git_suggestions.select_related('proposed_by', 'reviewed_by').filter(status='open')[:5]
     )
-
-    VoteSaveService.annotate_user_votes(all_answers, request.user, Answer)
-    saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(all_answers, request.user, Answer)
 
     if request.method == "POST" and request.user.is_authenticated:
         form = AnswerForm(request.POST)
@@ -222,7 +239,6 @@ def single_answer(request, slug, answer_id):
         question.user_vote_value = 0
 
     user_is_following_question = False
-    followed_answer_ids = []
     user_is_following_focused_answer = False
     if request.user.is_authenticated:
         user_is_following_question = QuestionFollow.objects.filter(
@@ -230,12 +246,9 @@ def single_answer(request, slug, answer_id):
             question=question
         ).exists()
 
-        followed_answer_ids = list(AnswerFollow.objects.filter(
-            user=request.user,
-            answer__in=all_answers
-        ).values_list('answer_id', flat=True))
-
-        user_is_following_focused_answer = focused_answer.id in followed_answer_ids
+        user_is_following_focused_answer = AnswerFollow.objects.filter(
+            user=request.user, answer=focused_answer
+        ).exists()
 
     subquestion_rels = QuestionRelationship.objects.filter(
         parent=question
@@ -266,9 +279,8 @@ def single_answer(request, slug, answer_id):
     context = {
         'question': question,
         'focused_answer': focused_answer,
-        'all_answers': all_answers,
-        'saved_answer_ids': saved_answer_ids,
-        'answer_save_dict': answer_save_dict,
+        'has_other_answers': others.exists(),
+        **card_context,
         'form': form,
         **left_context,
         'is_on_map': bool(parents_list) or StartingQuestion.objects.filter(question=question).exists(),
@@ -276,7 +288,6 @@ def single_answer(request, slug, answer_id):
         'question_save_count': question_save_count,
         'user_is_following_question': user_is_following_question,
         **editor_context(request, question),
-        'followed_answer_ids': followed_answer_ids,
         'user_is_following_focused_answer': user_is_following_focused_answer,
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
@@ -285,5 +296,5 @@ def single_answer(request, slug, answer_id):
         'focused_pending_contributors': focused_answer.pending_contributors,
         'focused_rejected_contributors': focused_answer.rejected_contributors,
     }
-    with preload_content_links(answer.answer_text for answer in all_answers):
+    with preload_content_links([focused_answer.answer_text]):
         return render_editor(request, 'core/single_answer.html', context)

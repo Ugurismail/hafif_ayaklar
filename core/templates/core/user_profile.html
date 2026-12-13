@@ -53,7 +53,7 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-navigation6">
+<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-navigation7">
 <link rel="stylesheet" href="{% static 'css/invitation_transfer.css' %}?v={{ STATIC_ASSET_VERSION }}-2">
 {% endblock %}
 
@@ -66,9 +66,9 @@
         <div class="card-body text-center">
           <div class="profile-photo-wrapper mb-3">
             {% if has_profile_photo %}
-              <img src="{{ profile_photo_url }}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" style="max-width:150px;">
+              <img src="{{ profile_photo_url }}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" width="150" height="150" decoding="async">
             {% else %}
-              <img src="{% static 'imgs/default_profile.jpg' %}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" style="max-width:150px;">
+              <img src="{% static 'imgs/default_profile.jpg' %}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" width="150" height="150" decoding="async">
             {% endif %}
           </div>
           <h1 class="h4 card-title mb-3">{{ profile_user.username }}</h1>
@@ -811,9 +811,9 @@
         <div class="modal-body">
           <div class="text-center mb-3">
             {% if has_profile_photo %}
-              <img id="current-profile-pic" src="{{ profile_photo_url }}" alt="Mevcut Fotoğraf" class="img-fluid rounded-circle" style="max-width:150px;">
+              <img id="current-profile-pic" loading="lazy" decoding="async" src="{{ profile_photo_url }}" alt="Mevcut Fotoğraf" class="img-fluid rounded-circle" style="max-width:150px;">
             {% else %}
-              <img id="current-profile-pic" src="{% static 'imgs/default_profile.jpg' %}" alt="Varsayılan Fotoğraf" class="img-fluid rounded-circle" style="max-width:150px;">
+              <img id="current-profile-pic" loading="lazy" decoding="async" src="{% static 'imgs/default_profile.jpg' %}" alt="Varsayılan Fotoğraf" class="img-fluid rounded-circle" style="max-width:150px;">
             {% endif %}
           </div>
           <div class="mb-3">
@@ -1142,7 +1142,6 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endblock content %}
 
 {% block extra_js %}
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text3"></script>
 <script src="{% static 'js/vote_save.js' %}"></script>
 <script src="{% static 'js/reference_usage_modal.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>

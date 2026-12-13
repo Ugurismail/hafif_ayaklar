@@ -333,149 +333,13 @@
                 </div>
             </div>
 
-            <!-- "Tüm Yanıtları Göster" Butonu -->
-            <!-- Eğer başka yanıtlar varsa göster -->
-            {% if all_answers|length > 1 %}
-                <button id="show-all-answers" class="btn btn-theme-primary mb-3">Tüm yanıtları göster</button>
+            {% if has_other_answers %}
+                <button id="show-all-answers" type="button" class="btn btn-theme-primary mb-3"
+                        aria-controls="all-answers" aria-expanded="false">Tüm yanıtları göster</button>
+                <div id="answers-status" role="status"></div>
+                <div id="all-answers" hidden></div>
+                <noscript><a href="{% url 'question_detail' question.slug %}">Başlığa git</a></noscript>
             {% endif %}
-
-            <!-- Tüm Yanıtlar (Odaklanılan hariç) -->
-            <div id="all-answers" style="display: none;">
-                {% for answer in all_answers %}
-                    {% if answer.id != focused_answer.id %}
-                    <div class="card mb-3" id="answer-{{ answer.id }}">
-                        <div class="card-body">
-                            <div class="answer-text">{{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}</div>
-
-                            {# Kaynakça Bölümü #}
-                            {% with bibliography=answer.answer_text|extract_bibliography %}
-                              {% if bibliography %}
-                                <div class="bibliography-section mt-4 pt-3 border-top">
-                                  <h6 class="bibliography-title d-flex justify-content-between align-items-center" data-bs-toggle="collapse" data-bs-target="#bibliography-{{ answer.id }}" aria-expanded="false" style="cursor: pointer; user-select: none;">
-                                    <span>Kaynakça <small class="text-muted">({{ bibliography|length }})</small></span>
-                                    <i class="bi bi-chevron-down bibliography-chevron" style="font-size: 0.9rem;"></i>
-                                  </h6>
-                                  <div id="bibliography-{{ answer.id }}" class="collapse">
-                                    <ol class="bibliography-list">
-                                      {% for item in bibliography %}
-                                        <li class="bibliography-item">
-                                          {% if item.reference %}
-                                            <span class="reference-citation">
-                                              {{ item.formatted_authors }}{% if item.reference.metin_ismi %}. <em>{{ item.reference.metin_ismi }}</em>{% endif %} ({{ item.reference.year }}). {{ item.reference.rest }}{% if item.reference.abbreviation %} [{{ item.reference.abbreviation }}]{% endif %}{% if item.pages %}, s. {{ item.pages|join:", " }}{% endif %}.
-                                            </span>
-                                          {% else %}
-                                            <span class="reference-not-found">Kaynak bulunamadı (ID: {{ item.ref_id }})</span>
-                                          {% endif %}
-                                      </li>
-                                    {% endfor %}
-                                  </ol>
-                                </div>
-                                </div>
-                              {% endif %}
-                            {% endwith %}
-
-                            <div class="action d-flex justify-content-between align-items-center">
-                                <div>
-                                    <a href="#" class="vote-btn me-1 {% if answer.user_vote_value == 1 %}voted-up{% endif %}"
-                                    data-content-type="answer" data-object-id="{{ answer.id }}" data-value="1" title="Beğen">
-                                        <i class="bi-chevron-up"></i>
-                                    </a>
-                                    <span id="answer-upvotes-{{ answer.id }}">{{ answer.upvotes }}</span>
-                                    <a href="#" class="vote-btn ms-1 me-1 {% if answer.user_vote_value == -1 %}voted-down{% endif %}"
-                                    data-content-type="answer" data-object-id="{{ answer.id }}" data-value="-1" title="Beğenme">
-                                        <i class="bi-chevron-down"></i>
-                                    </a>
-                                    <span id="answer-downvotes-{{ answer.id }}">{{ answer.downvotes }}</span>
-                                    <a href="#" class="save-btn ms-2" data-content-type="answer" data-object-id="{{ answer.id }}" title="Kaydet">
-                                        <i class="{% if answer.id in saved_answer_ids %}bi bi-bookmark-fill{% else %}bi bi-bookmark{% endif %}"></i>
-                                    </a>
-                                    <span class="save-count">{{ answer_save_dict|get_item:answer.id|default:"0" }}</span>
-                                    {% if answer.user == request.user %}
-                                        <a href="{% url 'edit_answer' answer.id %}" class="ms-2" title="Düzenle">
-                                            <i class="bi bi-pencil-square icon-black-white"></i>
-                                        </a>
-                                        {% include 'core/_entry_book_action.html' with entry=answer %}
-                                        <a href="#" class="ms-2 delete-answer-btn" data-answer-id="{{ answer.id }}" title="Sil" data-bs-toggle="modal" data-bs-target="#deleteAnswerModal">
-                                            <i class="bi bi-trash icon-black-white"></i>
-                                        </a>
-                                    {% endif %}
-                                </div>
-                                
-                                <div class="text-end">
-                                    <small class="text-muted me-2">
-                                        <a href="{% if user.is_authenticated %}{% url 'user_profile' answer.user.username %}{% else %}{% url 'public_author' answer.user_id %}{% endif %}">{{ answer.user.username }}</a>
-                                        | {{ answer.created_at|date:"Y-m-d H:i" }}
-                                        {% if answer.updated_at|date:"Y-m-d H:i:s" > answer.created_at|date:"Y-m-d H:i:s" %}
-                                            {% if answer.updated_at|date:"Y-m-d" == answer.created_at|date:"Y-m-d" %}
-                                                ~ {{ answer.updated_at|date:"H:i" }}
-                                            {% else %}
-                                                ~ {{ answer.updated_at|date:"Y-m-d H:i" }}
-                                            {% endif %}
-                                        {% endif %}
-                                    </small>
-                                    {% include 'core/_answer_revision_meta.html' with answer=answer %}
-
-                                    <div class="dropdown d-inline">
-                                        <a href="#" class="text-decoration-none dropdown-toggle-dots" id="dropdownMenu{{ answer.id }}" data-bs-toggle="dropdown" aria-expanded="false"
-                                           style="padding: 4px 8px; display: inline-block; min-width: 24px; text-align: center;">
-                                            &#8226;&#8226;&#8226;
-                                        </a>
-                                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenu{{ answer.id }}">
-                                            {% include 'core/_entry_reference_action.html' with entry_id=answer.id only %}
-                                            <li>
-                                        <button class="dropdown-item copy-link-btn" data-url="{% url 'entry_permalink' answer.id %}">
-                                            <i class="bi bi-link-45deg"></i> Linki Kopyala
-                                        </button>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'answer_git_history' answer.id %}">
-                                            <i class="bi bi-clock-history"></i> Sürüm Geçmişi
-                                        </a>
-                                    </li>
-                                    {% if request.user.is_authenticated and request.user != answer.user %}
-                                    <li>
-                                        <a class="dropdown-item" href="{% url 'answer_suggest_edit' answer.id %}">
-                                            <i class="bi bi-git"></i> Düzeltme Öner
-                                        </a>
-                                    </li>
-                                    {% endif %}
-                                    <li>
-                                        <a class="dropdown-item share-link" href="#" data-answer-id="{{ answer.id }}"><i class="bi bi-share"></i> Paylaş</a>
-                                    </li>
-                                            {% if request.user.is_authenticated and request.user == answer.user %}
-                                            <li>
-                                                <form action="{% url 'pin_entry' answer_id=answer.id %}" method="post">
-                                                    {% csrf_token %}
-                                                    <button type="submit" class="dropdown-item">
-                                                        <i class="bi bi-pin-angle"></i> Profile Sabitle
-                                                    </button>
-                                                </form>
-                                            </li>
-                                            {% endif %}
-                                            <li>
-                                                <a class="dropdown-item" href="{% url 'send_message_from_answer' answer.id %}">
-                                                    <i class="bi bi-envelope"></i> Mesaj Gönder
-                                                </a>
-                                            </li>
-                                            {% if request.user.is_authenticated and request.user != answer.user %}
-                                            <li>
-                                                <a class="dropdown-item" href="{% url 'report_content' %}?content_type=answer&object_id={{ answer.id }}&next={{ request.get_full_path|urlencode }}">
-                                                    <i class="bi bi-flag"></i> Raporla
-                                                </a>
-                                            </li>
-                                            {% endif %}
-                                            <li id="word-count-{{ answer.id }}" style="text-align:center;">
-                                                Kelime Sayısı: ...
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    {% endif %}
-                {% endfor %}
-            </div>
 
             <!-- Yanıt Ekleme Formu -->
             {% if user.is_authenticated %}
@@ -925,7 +789,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text3"></script>
 <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script>
@@ -962,7 +825,7 @@
         });
     
         // Link Kopyala (Toast ile)
-        $('.copy-link-btn').click(function(e) {
+        $(document).on('click', '.copy-link-btn', function(e) {
             e.preventDefault();
             var url = $(this).data('url');
             var absoluteLink = window.location.origin + url;
@@ -990,7 +853,7 @@
     
         // Paylaş
         var currentAnswerId;
-        $('.share-link').click(function(e) {
+        $(document).on('click', '.share-link', function(e) {
             e.preventDefault();
             currentAnswerId = $(this).data('answer-id');
             $('#shareModal').modal('show');
@@ -1040,13 +903,12 @@
         });
     
         // Yanıt Silme
-        var deleteAnswerBtns = document.querySelectorAll('.delete-answer-btn');
-        var deleteAnswerForm = document.getElementById('delete-answer-form');
-        deleteAnswerBtns.forEach(function(btn) {
-            btn.addEventListener('click', function(event) {
-                var answerId = this.getAttribute('data-answer-id');
-                deleteAnswerForm.action = "{% url 'delete_answer' 0 %}".replace('/0/', '/' + answerId + '/');
-            });
+        document.addEventListener('click', function(event) {
+            const button = event.target.closest('.delete-answer-btn');
+            if (button) {
+                document.getElementById('delete-answer-form').action =
+                    "{% url 'delete_answer' 0 %}".replace('/0/', '/' + button.dataset.answerId + '/');
+            }
         });
     });
     </script>
@@ -1065,38 +927,9 @@
 
 {% include "core/_poll_icon_scripts.html" %}
 
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // "Tüm yanıtları göster" butonunun işlevselliği
-        const showAllAnswersBtn = document.getElementById('show-all-answers');
-        if (showAllAnswersBtn) {
-            showAllAnswersBtn.addEventListener('click', function(event) {
-                event.preventDefault();
-                const allAnswersDiv = document.getElementById('all-answers');
-                // Eğer all-answers gizliyse (display: none veya boş) göster; aksi halde gizle.
-                if (allAnswersDiv.style.display === 'none' || allAnswersDiv.style.display === '') {
-                    allAnswersDiv.style.display = 'block';
-                    showAllAnswersBtn.textContent = 'Tüm yanıtları gizle';
-                    showAllAnswersBtn.classList.remove('btn-theme-primary');
-                    showAllAnswersBtn.classList.add('btn-theme-secondary');
-
-                    // Kelime sayımını tüm yanıtlar için tetikle
-                    setTimeout(function() {
-                        document.querySelectorAll('[id^=word-count-]').forEach(function(countElem) {
-                            var answerId = countElem.id.replace('word-count-', '');
-                            updateWordCount(answerId);
-                        });
-                    }, 50);
-                } else {
-                    allAnswersDiv.style.display = 'none';
-                    showAllAnswersBtn.textContent = 'Tüm yanıtları göster';
-                    showAllAnswersBtn.classList.remove('btn-theme-secondary');
-                    showAllAnswersBtn.classList.add('btn-theme-primary');
-                }
-            });
-        }
-    });
-    </script>
+{% if has_other_answers %}
+<script defer src="{% static 'js/entry_replies.js' %}?v={{ STATIC_ASSET_VERSION }}-1"></script>
+{% endif %}
 
 	   <script>
 	    document.addEventListener('DOMContentLoaded', function() {
