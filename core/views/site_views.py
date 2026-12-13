@@ -13,7 +13,6 @@ from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 from ..visitor_statistics import visitor_report
-from ..visits import record_navigation
 
 from ..answer_git import attach_answer_revision_metadata, render_answer_content_html
 from ..content_link_preload import preload_content_links
@@ -208,7 +207,6 @@ def site_statistics(request):
     avg_entries_per_user = round(total_entries / user_count, 2) if user_count else 0
     total_references_count = Reference.objects.count()
 
-    record_navigation(request)
     context = {
         'active_tab': active_tab,
         **visitor_report(request.GET),

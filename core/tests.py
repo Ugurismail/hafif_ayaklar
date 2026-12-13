@@ -41,6 +41,9 @@ class VisitorTrackingTests(SimpleTestCase):
 
         self.assertFalse(is_navigation(request))
 
+    def test_does_not_track_statistics_page(self):
+        self.assertFalse(is_navigation(self.request("/statistics/")))
+
     def test_does_not_count_confirmation_as_navigation(self):
         request = self.request("/statistics/visit/")
 

@@ -142,16 +142,42 @@ class VisitTests(TestCase):
                 self.assertEqual(c.get(self.url).status_code, 200)
         self.assertEqual(logs.records[0].getMessage(), "Visitor measurement write failed (OperationalError)")
 
-    def test_first_statistics_page_includes_signed_in_reader_and_one_chart_point(self):
+    def test_viewing_and_filtering_statistics_does_not_count_the_reader(self):
         self.client.force_login(self.user)
         url = reverse("site_statistics")
         for params in ({"tab": "visitor-trend"}, {}, {"visitor_group": "week"}):
             page = self.client.get(url, params, **HEADERS)
-            self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
-            self.assertEqual([row["unique"] for row in page.context["visitor_series"]], [1])
-            self.assertContains(page, "visitorTrendChart")
-        self.assertEqual(VisitSession.objects.count(), 1)
-        self.assertIn(COOKIE, self.client.cookies)
+            self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 0, "unique": 0})
+            self.assertEqual(page.context["visitor_series"], [])
+            self.assertNotIn(COOKIE, page.cookies)
+            self.assertNotContains(page, self.confirm)
+        self.assertFalse(VisitSession.objects.exists())
+
+    def test_statistics_login_redirect_does_not_count_a_guest(self):
+        response = self.client.get(reverse("site_statistics"), {"tab": "visitor-trend"}, follow=True, **HEADERS)
+        self.assertEqual(response.resolver_match.url_name, "login")
+        self.assertNotIn(COOKIE, self.client.cookies)
+        self.assertNotContains(response, self.confirm)
+        self.assertFalse(VisitSession.objects.exists())
+
+    def test_homepage_counts_one_member_and_one_confirmed_guest(self):
+        home = reverse("user_homepage")
+        reader = Client(**HEADERS)
+        reader.force_login(self.user)
+        self.assertEqual(reader.get(home).status_code, 200)
+        guest = Client(enforce_csrf_checks=True, **HEADERS)
+        page = guest.get(home)
+        self.assertContains(page, self.confirm)
+        self.assertEqual(guest.post(self.confirm, HTTP_X_CSRFTOKEN=guest.cookies["csrftoken"].value).status_code, 204)
+        for client in (reader, guest):
+            client.get(home)
+        viewer = Client(**HEADERS)
+        viewer.force_login(User.objects.create_user("viewer"))
+        page = viewer.get(reverse("site_statistics"), {"tab": "visitor-trend"})
+        self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 1, "unique": 2})
+        self.assertEqual([row["unique"] for row in page.context["visitor_series"]], [2])
+        self.assertContains(page, "visitorTrendChart")
+        self.assertEqual(VisitSession.objects.count(), 2)
 
     def test_first_page_then_statistics_counts_member_once_with_old_cookie(self):
         self.client.force_login(self.user)
@@ -162,10 +188,13 @@ class VisitTests(TestCase):
         self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
         self.assertEqual(VisitSession.objects.count(), 1)
 
-    def test_statistics_after_guest_login_never_counts_reader_twice(self):
+    def test_statistics_does_not_reclassify_guest_until_a_site_page_is_opened(self):
         c = self.guest()
         c.force_login(self.user)
         page = c.get(reverse("site_statistics"), **HEADERS)
+        self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 1, "unique": 1})
+        c.get(reverse("user_homepage"))
+        page = c.get(reverse("site_statistics"))
         self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
         self.assertEqual(VisitSession.objects.count(), 1)
 
@@ -175,7 +204,7 @@ class VisitTests(TestCase):
         self.guest()
         self.client.force_login(self.user)
         page = self.client.get(url, {"tab": "visitor-trend"}, **HEADERS)
-        self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 1, "unique": 2})
+        self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 1, "unique": 1})
         self.assertContains(page, "data-metric=", count=3)
         self.assertNotContains(page, "Nasıl sayılıyor")
         self.assertNotContains(page, "Önceki yöntemle")

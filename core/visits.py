@@ -22,7 +22,7 @@ COOKIE_AGE = 30 * 24 * 60 * 60
 SALT = "visits.browser.v2"
 INACTIVITY = timedelta(minutes=30)
 PREFIX = "v2:"
-EXCLUDED = ("/admin/", "/statistics/visit/", "/static/", "/media/", "/.well-known/")
+EXCLUDED = ("/admin/", "/statistics/", "/static/", "/media/", "/.well-known/")
 BOT_MARKERS = (
     "bot", "crawler", "spider", "slurp", "baiduspider", "yandex", "duckduckbot",
     "bingpreview", "facebookexternalhit", "twitterbot", "linkedinbot", "telegrambot",
@@ -47,6 +47,10 @@ def is_navigation(request):
             or request.headers.get("X-Requested-With") == "XMLHttpRequest"
             or request.headers.get("Sec-Fetch-Dest", "document").lower() != "document"):
         return False
+    # The login page reached from a private report must not create a
+    # guest visit just because the reader was signed out.
+    if path == "/login/" and request.GET.get("next", "").startswith("/statistics/"):
+        return False
     for name in ("Purpose", "Sec-Purpose", "Sec-Fetch-Purpose", "X-Purpose"):
         value = request.headers.get(name, "").lower()
         if "prefetch" in value or "prerender" in value:
@@ -63,43 +67,24 @@ def browser_id(request):
         return None
 
 
-def prepare_navigation(request):
-    if not is_navigation(request):
-        return
-    existing = browser_id(request)
-    request.visit_browser = existing or uuid4().hex
-    request.issue_visit_cookie = not existing
-    request.confirm_guest_visit = not existing and not request.user.is_authenticated
-
-
-def record_navigation(request):
-    # The statistics view needs the signed-in reader in its first result.
-    # Other pages wait until the response is known to be a successful document.
-    browser = getattr(request, "visit_browser", None)
-    if browser and not getattr(request, "visit_recorded", False):
-        record_visit(request, browser)
-        request.visit_recorded = True
-
-
-def finish_navigation(request, response):
+def finish_navigation(request, response, browser):
     """Issue a signed cookie only on an actual, successful HTML page."""
-    if not getattr(request, "visit_browser", None):
-        return
     match = request.resolver_match
     if (response.status_code != 200 or response.streaming
             or response.get("Content-Type", "").partition(";")[0].lower() not in ("text/html", "application/xhtml+xml")
             or "attachment" in response.get("Content-Disposition", "").lower()
             or (match and "admin" in match.app_names)):
         return
-    if request.issue_visit_cookie:
-        response.set_signed_cookie(COOKIE, request.visit_browser, salt=SALT, max_age=COOKIE_AGE,
+    if not browser:
+        browser = uuid4().hex
+        response.set_signed_cookie(COOKIE, browser, salt=SALT, max_age=COOKIE_AGE,
                                    secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite="Lax")
         patch_cache_control(response, private=True)
-        if request.confirm_guest_visit:
+        if not request.user.is_authenticated:
             # A single anonymous GET can be a scanner. Wait for our visible
             # page's confirmation, or the next page with the signed cookie.
             return
-    record_navigation(request)
+    record_visit(request, browser)
 
 
 @require_POST
