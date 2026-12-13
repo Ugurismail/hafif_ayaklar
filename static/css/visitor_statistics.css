@@ -13,22 +13,14 @@
 .visits h3 { font: 600 1rem/1.4 system-ui, sans-serif; }
 .vs-heading, .vs-form { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
 .vs-heading { justify-content: space-between; margin-bottom: 1rem; }
-.vs-sub, .vs-stats p { color: var(--vs-muted); font-size: .83rem; }
+.vs-sub { color: var(--vs-muted); font-size: .83rem; }
 .vs-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .9rem; margin-bottom: 1.25rem; }
 .vs-stats > div, .vs-panel {
     background: var(--content-background-color); border: 1px solid var(--vs-line);
     border-radius: 16px; padding: clamp(1rem, 2.3vw, 1.6rem);
 }
 .vs-stats strong { display: block; font-size: 2.3rem; line-height: 1.25; letter-spacing: -.04em; margin: .35rem 0; }
-.vs-stats .vs-live { background: var(--header-background-color); color: var(--header-text-color); }
-.vs-live p { color: inherit; opacity: .85; }
-.vs-pulse, .vs-key::before {
-    display: inline-block; vertical-align: .08em; background: var(--vs-ink); border-radius: 50%;
-    width: .57rem; height: .57rem; margin-right: .45rem; content: '';
-}
-.vs-pulse { background: #79dbac; box-shadow: 0 0 0 4px #79dbac25; margin: 0 .65rem 0 .2rem; }
-.vs-key { display: inline-block; margin-right: .7rem; }
-.vs-guest::before { background: #bd8a3d; }
+.vs-stats .vs-total { background: var(--header-background-color); color: var(--header-text-color); }
 .visits select, .visits button {
     padding: .48rem .78rem; border: 1px solid var(--vs-line); border-radius: 8px;
     color: inherit; background: var(--content-background-color); min-height: 42px; font: inherit;
@@ -57,10 +49,10 @@
 @media (max-width: 767px) {
     .vs-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .55rem; }
     .vs-stats > div { padding: .85rem; }
-    .vs-stats .vs-live { grid-column: span 2; display: grid; grid-template-columns: 1fr auto; align-items: center; }
-    .vs-live strong { grid-column: 2; grid-row: 1/3; margin: 0; }
+    .vs-stats .vs-total { grid-column: span 2; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+    .vs-total strong { grid-column: 2; margin: 0; }
     .vs-stats h3 { font-size: .9rem; }
-    .vs-stats p { font-size: .78rem; }
+    .vs-metrics button:first-child { grid-column: span 2; }
     .vs-form, .vs-metrics { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
     .vs-form button { grid-column: span 2; }
     .visits select, .visits button { min-width: 0; font-size: .85rem; padding: .45rem; }

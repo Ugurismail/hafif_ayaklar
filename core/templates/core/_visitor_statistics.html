@@ -1,24 +1,20 @@
-<section class="visits" data-snapshot="{% url 'visitor_snapshot' %}" data-date="{{ live.date }}" aria-label="Ziyaretçi istatistikleri">
+<section class="visits" aria-label="Ziyaretçi istatistikleri">
   <header class="vs-heading">
     <h2>Bugün</h2>
-    <span class="vs-sub" id="vs-updated">İstanbul saatiyle <span data-live="time">{{ live.time }}</span> · Dakikada bir güncellenir</span>
+    <span class="vs-sub" id="vs-updated">{{ visitor_time|date:"d.m.Y H:i" }} · İstanbul saati</span>
   </header>
   <div class="vs-stats">
-    <div class="vs-live">
-      <h3><span class="vs-pulse"></span>Şu an aktif</h3>
-      <strong data-live="active">{{ live.active }}</strong>
-      <p>Son 5 dakikada sayfa açanlar</p>
-    </div>
-    <div>
+    <div class="vs-total">
       <h3>Tahmini tekil ziyaretçi</h3>
-      <strong data-live="unique">{{ live.unique }}</strong>
-      <p><span class="vs-key"><b data-live="members">{{ live.members }}</b> üye</span>
-         <span class="vs-key vs-guest"><b data-live="guests">{{ live.guests }}</b> misafir</span></p>
+      <strong>{{ today_visitors.unique }}</strong>
     </div>
     <div>
-      <h3>Toplam ziyaret</h3>
-      <strong data-live="sessions">{{ live.sessions }}</strong>
-      <p>30 dakika hareketsizlikte yenilenir</p>
+      <h3>Üye</h3>
+      <strong>{{ today_visitors.members }}</strong>
+    </div>
+    <div>
+      <h3>Misafir</h3>
+      <strong>{{ today_visitors.guests }}</strong>
     </div>
   </div>
 
@@ -48,7 +44,6 @@
         <button type="button" data-metric="unique" aria-pressed="true">Tahmini tekil <b>{{ visitor_summary.unique }}</b></button>
         <button type="button" data-metric="members" aria-pressed="false">Üye <b>{{ visitor_summary.members }}</b></button>
         <button type="button" data-metric="guests" aria-pressed="false">Misafir <b>{{ visitor_summary.guests }}</b></button>
-        <button type="button" data-metric="sessions" aria-pressed="false">Ziyaret <b>{{ visitor_summary.sessions }}</b></button>
       </div>
       <div class="vs-plot" hidden>
         <svg id="visitorTrendChart" role="img" aria-label="Ziyaretçi grafiği"></svg>
@@ -60,10 +55,10 @@
         <summary>Verileri tablo olarak gör</summary>
         <div class="vs-scroll">
           <table>
-            <thead><tr><th>Dönem</th><th>Tahmini tekil</th><th>Üye</th><th>Misafir</th><th>Ziyaret</th></tr></thead>
+            <thead><tr><th>Dönem</th><th>Tahmini tekil</th><th>Üye</th><th>Misafir</th></tr></thead>
             <tbody>
             {% for row in visitor_series reversed %}
-              <tr><th scope="row">{{ row.label }}</th><td>{{ row.unique }}</td><td>{{ row.members }}</td><td>{{ row.guests }}</td><td>{{ row.sessions }}</td></tr>
+              <tr><th scope="row">{{ row.label }}</th><td>{{ row.unique }}</td><td>{{ row.members }}</td><td>{{ row.guests }}</td></tr>
             {% endfor %}
             </tbody>
           </table>
@@ -77,7 +72,7 @@
       <summary>Nasıl sayılıyor?</summary>
       <p>Giriş yapan üyeler hesaplarına göre sayılır. Seçilen dönemde giriş yapılmayan her tarayıcı, 30 günlük imzalı çerezle bir misafir olarak sayılır. Aynı hesabın birden fazla cihazdan girişi tek üye sayılır.</p>
       <p>Yeni bir misafiri saymak için sayfanın görünür olduğunu bildiren tarayıcıyı veya çerezle açılan ikinci sayfayı bekleriz. Bilinen botlar, başarısız istekler, yönetim ve istatistik sayfaları hariç tutulur. Çerez silme, farklı tarayıcılar ve tanınmayan botlar tahmini etkileyebilir.</p>
-      <p>Oturumlar 30 dakika hareketsizlikte, hesap değişiminde veya İstanbul saatiyle gece yarısında yenilenir. Haftalar pazartesi başlar. Grafik yalnızca seçili tarihleri içerir ve sayfa açıldığında hesaplanır.</p>
+      <p>Günler İstanbul saatine göre hesaplanır. Haftalar pazartesi başlar. Grafik yalnızca seçili tarihleri içerir ve sayfa açıldığında hesaplanır.</p>
     </details>
     {% if legacy_days %}
       <details{% if not visitor_series %} open{% endif %}>

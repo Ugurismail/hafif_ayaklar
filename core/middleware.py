@@ -98,7 +98,7 @@ class LastSeenMiddleware:
         if eligible and not browser and not request.user.is_authenticated:
             request.confirm_guest_visit = True
         response = self.get_response(request)
-        if not request.resolver_match or request.resolver_match.url_name not in ("visitor_snapshot", "confirm_visit"):
+        if not request.resolver_match or request.resolver_match.url_name != "confirm_visit":
             self._update_last_seen(request)
         if eligible:
             finish_navigation(request, response, browser)

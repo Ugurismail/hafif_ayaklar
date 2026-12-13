@@ -1,33 +1,9 @@
 (() => {
-    const panel = document.querySelector('.visits[data-snapshot]');
+    const panel = document.querySelector('.visits');
     if (!panel) return;
     const svg = panel.querySelector('svg');
     const number = value => value.toLocaleString('tr-TR');
     const cursor = panel.querySelector('#vs-cursor');
-    let busy = false;
-    async function refresh() {
-        if (busy || document.hidden || !panel.getClientRects().length) return;
-        busy = true;
-        try {
-            const response = await fetch(panel.dataset.snapshot, {credentials: 'same-origin'});
-            if (!response.ok) return;
-            const live = await response.json();
-            if (live.date !== panel.dataset.date) {
-                location.reload();
-                return;
-            }
-            document.querySelectorAll('[data-live]').forEach(el => {
-                el.textContent = number(live[el.dataset.live]);
-            });
-        } catch {
-            // Keep the last successful timestamp and counts on a network failure.
-        } finally {
-            busy = false;
-        }
-    }
-    setInterval(refresh, 60000);
-    document.addEventListener('visibilitychange', refresh);
-    document.getElementById('visitor-trend-tab')?.addEventListener('shown.bs.tab', refresh);
     if (!svg) return;
 
     const rows = JSON.parse(document.getElementById('visitorChartData').textContent);

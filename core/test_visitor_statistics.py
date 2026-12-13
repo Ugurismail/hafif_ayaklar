@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from .middleware import LastSeenMiddleware
 from .models import DailyVisitor, VisitSession
-from .visitor_statistics import snapshot, visitor_report
+from .visitor_statistics import visitor_report
 from .visits import COOKIE, record_visit
 
 
@@ -53,7 +53,7 @@ class VisitTests(TestCase):
         self.guest()
         client.get(self.url, REMOTE_ADDR="203.0.113.84", HTTP_CF_CONNECTING_IP="203.0.113.55")
         self.assertEqual(VisitSession.objects.count(), 2)
-        self.assertEqual(snapshot(timezone.now())["guests"], 2)
+        self.assertEqual(visitor_report({})["today_visitors"]["guests"], 2)
         self.assertFalse(DailyVisitor.objects.exists())
 
     def test_account_login_promotes_guest_and_counts_multiple_devices_once(self):
@@ -61,9 +61,9 @@ class VisitTests(TestCase):
         for c in (first, Client(**HEADERS)):
             c.force_login(self.user)
             c.get(self.url)
-        result = snapshot(timezone.now())
-        self.assertEqual((result["members"], result["guests"], result["sessions"]), (1, 0, 2))
-        self.assertEqual(result["active"], 1)
+        result = visitor_report({})["today_visitors"]
+        self.assertEqual(result, {"members": 1, "guests": 0, "unique": 1})
+        self.assertEqual(VisitSession.objects.count(), 2)
 
     def test_logout_and_account_switch_even_within_cache_window(self):
         c = self.guest()
@@ -75,8 +75,8 @@ class VisitTests(TestCase):
         c.get(self.url)
         c.force_login(User.objects.create_user("second"))
         c.get(self.url)
-        result = snapshot(timezone.now())
-        self.assertEqual((result["members"], result["guests"], result["sessions"]), (2, 0, 3))
+        result = visitor_report({})["today_visitors"]
+        self.assertEqual(result, {"members": 2, "guests": 0, "unique": 2})
 
     def test_expired_signed_cookie_requires_new_confirmation(self):
         c = self.guest()
@@ -104,7 +104,7 @@ class VisitTests(TestCase):
             self.assertNotIn(COOKIE, c.get(self.url).cookies)
         c = Client(**HEADERS)
         c.force_login(self.user)
-        for url in (reverse("site_statistics"), reverse("admin:login"), reverse("visitor_snapshot")):
+        for url in (reverse("site_statistics"), reverse("admin:login")):
             self.assertNotIn(COOKIE, c.get(url).cookies)
         self.assertFalse(VisitSession.objects.exists())
 
@@ -128,7 +128,7 @@ class VisitTests(TestCase):
         with patch("django.utils.timezone.now", return_value=NOW + timedelta(minutes=30)):
             record_visit(request, "browser")
             self.assertEqual(VisitSession.objects.count(), 2)
-            self.assertEqual(snapshot(timezone.now())["unique"], 1)
+            self.assertEqual(visitor_report({})["today_visitors"]["unique"], 1)
 
     def test_database_failure_does_not_break_page(self):
         c = self.guest()
@@ -136,13 +136,18 @@ class VisitTests(TestCase):
         with patch("core.visits.VisitSession.objects.filter", side_effect=OperationalError()):
             self.assertEqual(c.get(self.url).status_code, 200)
 
-    def test_summary_requires_login_and_returns_only_totals(self):
-        url = reverse("visitor_snapshot")
+    def test_statistics_show_only_three_audience_metrics(self):
+        url = reverse("site_statistics")
         self.assertEqual(self.client.get(url).status_code, 302)
+        self.guest()
         self.client.force_login(self.user)
-        data = self.client.get(url).json()
-        self.assertEqual(set(data), {"active", "sessions", "members", "guests", "unique", "time", "date"})
-        self.assertEqual(data["unique"], 0)
+        page = self.client.get(url, {"tab": "visitor-trend"}, **HEADERS)
+        self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 1, "unique": 1})
+        self.assertContains(page, "data-metric=", count=3)
+        self.assertNotContains(page, "Şu an aktif")
+        self.assertNotContains(page, "Toplam ziyaret")
+        self.assertNotContains(page, "sessions")
+        self.assertNotContains(page, "statistics/now/")
 
 
 class ReportTests(TestCase):
@@ -159,13 +164,11 @@ class ReportTests(TestCase):
         with patch("django.utils.timezone.now", return_value=NOW):
             return visitor_report({"visitor_group": group, "visitor_range": span})
 
-    def test_local_day_active_across_midnight(self):
+    def test_local_day_excludes_visits_before_midnight(self):
         self.add(0, "a", minutes=3)
         self.add(0, "b", minutes=6)
         self.add(0, "c", self.user)
-        live = snapshot(NOW)
-        self.assertEqual(live["date"], "2026-12-11")
-        self.assertEqual((live["active"], live["sessions"], live["members"]), (2, 1, 1))
+        self.assertEqual(self.report()["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
 
     def test_deduplicate_per_period_not_sum_of_daily_values(self):
         for i in (0, 1, 6):
@@ -175,7 +178,7 @@ class ReportTests(TestCase):
         self.add(7, "outside")
         self.add(-1, "future")
         daily = self.report()
-        self.assertEqual(daily["visitor_summary"], {"guests": 1, "members": 1, "sessions": 7, "unique": 2})
+        self.assertEqual(daily["visitor_summary"], {"guests": 1, "members": 1, "unique": 2})
         self.assertEqual([r["unique"] for r in daily["visitor_series"]], [2, 0, 0, 0, 0, 2, 2])
         self.assertEqual([r["unique"] for r in self.report("week")["visitor_series"]], [2, 2])
         self.assertEqual([r["unique"] for r in self.report("month")["visitor_series"]], [2])
@@ -195,7 +198,7 @@ class ReportTests(TestCase):
         self.assertEqual(empty["selected_visitor_group"], "day")
         self.assertEqual(empty["visitor_series"], [])
         self.assertEqual(empty["legacy_days"][0]["total"], 1)
-        self.assertEqual(empty["visitor_summary"]["sessions"], 0)
+        self.assertEqual(empty["visitor_summary"]["unique"], 0)
         self.client.force_login(self.user)
         resp = self.client.get(reverse("site_statistics"), {"tab": "visitor-trend"})
         self.assertContains(resp, "Önceki yöntemle")

@@ -104,9 +104,9 @@
                 <div class="col-md-3 mb-3">
                     <div class="card">
                         <div class="card-body text-center">
-                            <h5 class="card-title">Bugünkü Ziyaretler</h5>
-                            <p class="display-4"><span data-live="sessions">{{ today_visit_sessions }}</span></p>
-                            <small class="text-muted">30 dakika ara veya gün değişimiyle başlayan oturum</small>
+                            <h5 class="card-title">Bugünkü Tekil Ziyaretçiler</h5>
+                            <p class="display-4">{{ today_visitors.unique }}</p>
+                            <small class="text-muted">{{ today_visitors.members }} üye · {{ today_visitors.guests }} misafir</small>
                         </div>
                     </div>
                 </div>

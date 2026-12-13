@@ -1,10 +1,10 @@
 # Ziyaretçiler
 
-Üyeler `/statistics/?tab=visitor-trend` adresinde toplu sayıları görür. Sayfa açık ve sekme görünürken bugünün kartları dakikada bir yenilenir. Rapor ve grafik sayfa açıldığında veya filtreler uygulandığında hesaplanır.
+Üyeler `/statistics/?tab=visitor-trend` adresinde toplu sayıları görür. Rapor ve grafik sayfa açıldığında veya filtreler uygulandığında hesaplanır.
 
 ## Ölçüm
 
-- Aktif ziyaretçi, son beş dakikada ölçülebilen bir sayfa açan ziyaretçidir. Açık kalmış bir sekme bunun için yeterli değildir.
+- Bugünün sayıları İstanbul saatine göre hesaplanır. Haftalar pazartesi başlar.
 - Üye tekilliği hesapla, misafir tekilliği 30 gün geçerli imzalı `_visit_token` çereziyle tahmin edilir. Seçili dönemde üyeye bağlanan tarayıcı aynı dönem için ayrıca misafir sayılmaz. Grafik her zaman aralığı için bu hesabı tekrar yapar. Günlerin tekil sayıları toplanarak aylık tekil sayıya ulaşılamaz.
 - Bir ziyaret 30 dakika hareketsizlikten sonra, İstanbul saatiyle gece yarısında veya hesaptan çıkınca ya da hesap değişince yenilenir. Aynı tarayıcıdaki devam eden misafir oturumu giriş yapıldığında üye oturumuna dönüşür. Son etkinlik yazmaları 30 saniye arayla sınırlandırılır.
 - İlk misafir sayfası, tarayıcının görünür sayfa bildirimi veya çerezli sonraki sayfa ile doğrulanır. JavaScript kapalıyken tek sayfalık ziyaretler kaçabilir. Çerez silme, farklı tarayıcılar, paylaşılan cihazlar ve tanınmayan botlar tahmini etkiler.

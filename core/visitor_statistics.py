@@ -1,14 +1,9 @@
 """Aggregate the measured audience without exposing identifiers to the page."""
 from datetime import timedelta
 
-from django.core.cache import cache
-from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Min, Q
 from django.db.models.functions import TruncMonth, TruncWeek
-from django.http import JsonResponse
 from django.utils import timezone
-from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
 
 from .models import DailyVisitor, VisitSession
 from .visits import PREFIX
@@ -31,34 +26,12 @@ def _counts():
         "members": Count("user_id", distinct=True),
         "guests": Count("visitor_hash", distinct=True) - Count(
             "visitor_hash", distinct=True, filter=Q(user_id__isnull=False)),
-        "sessions": Count("pk"),
     }
 
 
 def _summary(visits):
     row = visits.aggregate(**_counts())
     return {**row, "unique": row["members"] + row["guests"]}
-
-
-def snapshot(now):
-    today = timezone.localdate(now)
-    start = now - timedelta(minutes=5)
-    active = _visits().filter(date__range=(timezone.localdate(start), today), last_seen_at__gt=start)
-    return {
-        **_summary(_visits().filter(date=today)),
-        "active": _summary(active)["unique"],
-        "time": timezone.localtime(now).strftime("%H:%M"),
-        "date": today.isoformat(),
-    }
-
-
-@login_required
-@require_GET
-@never_cache
-def visitor_snapshot(request):
-    now = timezone.now()
-    key = f"visitor-summary:v2:{timezone.localdate(now)}"
-    return JsonResponse(cache.get_or_set(key, lambda: snapshot(now), 15))
 
 
 def _period(day, group):
@@ -102,7 +75,6 @@ def _series(visits, start, today, group):
         result.append({
             "label": _label(max(start, cursor), min(today, following - timedelta(days=1))),
             "unique": members + guests, "members": members, "guests": guests,
-            "sessions": row.get("sessions", 0),
         })
         cursor = following
     return result
@@ -125,11 +97,9 @@ def visitor_report(params):
         legacy = legacy.filter(date__gte=since)
         if start:
             start = max(since, start)
-    live = snapshot(now)
     return {
-        "live": live,
-        "today_unique_visitors": live["unique"],
-        "today_visit_sessions": live["sessions"],
+        "today_visitors": _summary(visits.filter(date=today)),
+        "visitor_time": timezone.localtime(now),
         "visitor_range_options": RANGES.items(),
         "visitor_group_options": GROUPS.items(),
         "selected_visitor_range": span,
