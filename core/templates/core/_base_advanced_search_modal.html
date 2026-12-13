@@ -1,8 +1,7 @@
 <!-- Gelişmiş Arama Modal -->
 <div class="modal fade" id="advancedSearchModal" tabindex="-1" aria-labelledby="advancedSearchModalLabel" aria-hidden="true">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form id="advancedSearchForm" method="get" action="{% url 'search' %}">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <form class="modal-content" id="advancedSearchForm" method="get" action="{% url 'search' %}">
           <!-- method="get" ve action="/search/" => direk GET parametresiyle search view'e gider -->
 
           <div class="modal-header">
@@ -14,34 +13,49 @@
             <!-- Kullanıcı Adı -->
             <div class="mb-3">
               <label for="searchUser" class="form-label">Kullanıcı Adı</label>
-              <input type="text" class="form-control" id="searchUser" name="username" placeholder="ör. yigit">
+              <input type="text" class="form-control" id="searchUser" name="username" {% if request.resolver_match.url_name == "search" %}value="{{ request.GET.username }}"{% endif %} placeholder="ör. yigit">
             </div>
 
             <!-- Tarih Aralığı -->
             <div class="mb-3">
               <label for="searchDateFrom" class="form-label">Başlangıç Tarihi</label>
-              <input type="date" class="form-control" id="searchDateFrom" name="date_from">
+              <input type="date" class="form-control" id="searchDateFrom" name="date_from" {% if request.resolver_match.url_name == "search" %}value="{{ request.GET.date_from }}"{% endif %}>
             </div>
             <div class="mb-3">
               <label for="searchDateTo" class="form-label">Bitiş Tarihi</label>
-              <input type="date" class="form-control" id="searchDateTo" name="date_to">
+              <input type="date" class="form-control" id="searchDateTo" name="date_to" {% if request.resolver_match.url_name == "search" %}value="{{ request.GET.date_to }}"{% endif %}>
             </div>
 
             <!-- Metin Arama (Ek kelimeler) -->
             <div class="mb-3">
               <label for="searchKeywords" class="form-label">Metin İçinde Geçen Kelime(ler)</label>
-              <input type="text" class="form-control" id="searchKeywords" name="keywords" placeholder="ör. python django">
+              <input type="text" class="form-control" id="searchKeywords" name="keywords" {% if request.resolver_match.url_name == "search" %}value="{{ request.GET.keywords }}"{% endif %} placeholder="ör. python django">
             </div>
+
+            {% if request.resolver_match.url_name == "search" %}
+              <div class="mb-3">
+                <label for="searchQuery" class="form-label">Arama</label>
+                <input id="searchQuery" class="form-control" name="q" value="{{ query }}">
+              </div>
+              <div class="mb-3">
+                <label for="searchIn" class="form-label">Nerede Aransın?</label>
+                <select class="form-select" id="searchIn" name="search_in">
+                  <option value="all">Başlık (Soru) ve Yanıt</option>
+                  <option value="question" {% if search_in == 'question' %}selected{% endif %}>Sadece Sorular</option>
+                  <option value="answer" {% if search_in == 'answer' %}selected{% endif %}>Sadece Yanıtlar</option>
+                </select>
+              </div>
+            {% endif %}
 
             <!-- Etiket Filtresi -->
             <div class="mb-3">
               <label for="searchHashtag" class="form-label">Etiket</label>
-              <input type="text" class="form-control" id="searchHashtag" name="hashtag" placeholder="ör. programlama">
+              <input type="text" class="form-control" id="searchHashtag" name="hashtag" {% if request.resolver_match.url_name == "search" %}value="{{ request.GET.hashtag }}"{% endif %} placeholder="ör. programlama">
             </div>
 
             <!-- Takip Ettiklerim -->
             <div class="mb-3 form-check">
-              <input type="checkbox" class="form-check-input" id="searchFollowedOnly" name="followed_only" value="1">
+              <input type="checkbox" class="form-check-input" id="searchFollowedOnly" name="followed_only" value="1" {% if request.GET.followed_only == "1" %}checked{% endif %}>
               <label class="form-check-label" for="searchFollowedOnly">
                 Sadece takip ettiğim kullanıcıların başlıklarını/entry'lerini göster
               </label>
@@ -54,6 +68,5 @@
             <button type="submit" class="btn btn-theme-primary">Ara</button>
           </div>
         </form>
-      </div>
     </div>
 </div>

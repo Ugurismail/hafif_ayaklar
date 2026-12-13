@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', function () {
         unreadCount: Number(localStorage.getItem(unreadCountKey) || 0) || 0,
         pollTimer: null,
         panelOpen: false,
-        loading: false,
+        request: null,
     };
 
     function escapeHtml(value) {
@@ -143,11 +143,14 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
+        messagesEl.querySelector('.online-chat-empty')?.remove();
         if (!append) {
             messagesEl.innerHTML = messages.map(renderMessage).join('');
         } else {
             const frag = document.createElement('div');
-            frag.innerHTML = messages.map(renderMessage).join('');
+            frag.innerHTML = messages.filter(message =>
+                !messagesEl.querySelector('[data-message-id="' + message.id + '"]')
+            ).map(renderMessage).join('');
             while (frag.firstChild) {
                 messagesEl.appendChild(frag.firstChild);
             }
@@ -161,11 +164,15 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function fetchChat(append = false, quiet = false) {
-        if (state.loading) return;
-        state.loading = true;
+        if (document.hidden || !state.panelOpen || state.request) return;
+        const controller = new AbortController();
+        state.request = controller;
+        const timeout = window.setTimeout(() => controller.abort(), 10000);
         try {
             const url = buildMessagesUrl({ append: append, markRead: state.panelOpen });
             const response = await fetch(url, {
+                signal: controller.signal,
+                cache: 'no-store',
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
                 }
@@ -174,15 +181,17 @@ document.addEventListener('DOMContentLoaded', function () {
                 throw new Error('Online sohbet yüklenemedi.');
             }
             const data = await response.json();
+            if (controller.signal.aborted || document.hidden || !state.panelOpen) return;
             renderUsers(data.online_users || []);
             setMessages(data.messages || [], append);
             setUnreadCount(Number(data.unread_count || 0));
         } catch (error) {
-            if (!quiet && typeof showToast === 'function') {
+            if (!quiet && !controller.signal.aborted && typeof showToast === 'function') {
                 showToast(error.message || 'Online sohbet yüklenemedi.', 'error');
             }
         } finally {
-            state.loading = false;
+            window.clearTimeout(timeout);
+            if (state.request === controller) state.request = null;
         }
     }
 
@@ -225,28 +234,36 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function pausePolling() {
+        window.clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        state.request?.abort();
+        state.request = null;
+    }
+
+    function resumePolling(append) {
+        if (document.hidden || !state.panelOpen || state.pollTimer !== null) return;
+        fetchChat(append);
+        state.pollTimer = window.setInterval(() => fetchChat(true, true), 5000);
+    }
+
     panelEl.addEventListener('shown.bs.offcanvas', function () {
         state.panelOpen = true;
         document.body.classList.add('online-chat-open');
         localStorage.setItem(panelStateKey, '1');
-        setUnreadCount(0);
-        fetchChat(false);
-        if (state.pollTimer) {
-            window.clearInterval(state.pollTimer);
-        }
-        state.pollTimer = window.setInterval(function () {
-            fetchChat(true, true);
-        }, 5000);
+        resumePolling(false);
     });
 
     panelEl.addEventListener('hidden.bs.offcanvas', function () {
         state.panelOpen = false;
         document.body.classList.remove('online-chat-open');
         localStorage.removeItem(panelStateKey);
-        if (state.pollTimer) {
-            window.clearInterval(state.pollTimer);
-            state.pollTimer = null;
-        }
+        pausePolling();
+    });
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) pausePolling();
+        else resumePolling(Boolean(messagesEl.querySelector('[data-message-id]')));
     });
 
     formEl.addEventListener('submit', submitMessage);

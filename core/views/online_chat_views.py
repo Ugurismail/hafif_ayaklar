@@ -7,9 +7,11 @@ from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
+from django.db.models import Q
 from django.http import JsonResponse
 from django.templatetags.static import static
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 
 from ..models import OnlineChatMessage, UserProfile
 
@@ -32,11 +34,22 @@ def cleanup_old_online_chat_messages(now):
     cache.set(CHAT_CLEANUP_CACHE_KEY, True, int(CHAT_CLEANUP_INTERVAL.total_seconds()))
 
 
+def _advance_read_time(profile, timestamp):
+    # An older in-flight poll must not undo a newer read in another tab.
+    if profile.online_chat_last_read_at and profile.online_chat_last_read_at >= timestamp:
+        return
+    updated = UserProfile.objects.filter(pk=profile.pk).filter(
+        Q(online_chat_last_read_at__isnull=True) | Q(online_chat_last_read_at__lt=timestamp)
+    ).update(online_chat_last_read_at=timestamp)
+    if updated:
+        profile.online_chat_last_read_at = timestamp
+        cache.delete(f'navbar-status:{profile.user_id}')
+
+
 def online_chat_unread_count_for_user(profile, user, now):
     last_read_at = profile.online_chat_last_read_at
     if not last_read_at:
-        UserProfile.objects.filter(pk=profile.pk).update(online_chat_last_read_at=now)
-        profile.online_chat_last_read_at = now
+        _advance_read_time(profile, now)
         return 0
     return OnlineChatMessage.objects.filter(
         created_at__gt=last_read_at,
@@ -53,6 +66,7 @@ def online_chat_unread_count(request):
 
 
 @login_required
+@never_cache
 def online_chat_messages(request):
     now = timezone.now()
     cleanup_old_online_chat_messages(now)
@@ -97,33 +111,30 @@ def online_chat_messages(request):
             user=request.user,
             body=body,
         )
-        UserProfile.objects.filter(pk=profile.pk).update(online_chat_last_read_at=now)
+        _advance_read_time(profile, message.created_at)
         return JsonResponse({'message': serialize_message(message), 'unread_count': 0}, status=201)
 
     after = request.GET.get('after')
-    if after and after.isdigit():
-        messages = (
-            OnlineChatMessage.objects.filter(id__gt=int(after))
-            .select_related('user', 'user__userprofile')
-            .order_by('created_at')
-        )
+    history = OnlineChatMessage.objects.select_related('user', 'user__userprofile').only(
+        'body', 'created_at', 'user__username', 'user__userprofile__photo'
+    )
+    if after and after.isascii() and after.isdigit() and len(after) <= 19:
+        messages = list(history.filter(id__gt=int(after)).order_by('id'))
     else:
-        messages = list(
-            OnlineChatMessage.objects.select_related('user', 'user__userprofile')
-            .order_by('-id')[:RECENT_MESSAGES_LIMIT]
-        )
+        messages = list(history.order_by('-id')[:RECENT_MESSAGES_LIMIT])
         messages.reverse()
 
     online_profiles = (
         UserProfile.objects.filter(last_seen__gte=now - ONLINE_WINDOW)
-        .select_related('user')
+        .select_related('user').only('last_seen', 'photo', 'user__username')
         .order_by('-last_seen', 'user__username')
     )
     mark_read = request.GET.get('mark_read') == '1'
     unread_count = 0 if mark_read else online_chat_unread_count_for_user(profile, request.user, now)
-    if mark_read:
-        UserProfile.objects.filter(pk=profile.pk).update(online_chat_last_read_at=now)
-        profile.online_chat_last_read_at = now
+    if mark_read and messages:
+        _advance_read_time(profile, max(message.created_at for message in messages))
+    elif mark_read and not profile.online_chat_last_read_at:
+        _advance_read_time(profile, now)
 
     return JsonResponse({
         'messages': [serialize_message(message) for message in messages],

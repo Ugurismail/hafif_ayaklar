@@ -1553,7 +1553,22 @@ small:has(.dropdown.show) {
     margin: 0 !important;
 }
 
+/* Keep the floating chat/help buttons clear of the search controls. */
+#advancedSearchModal.show ~ .floating-tools {
+    visibility: hidden;
+    pointer-events: none;
+}
+
 /* Search Results */
+.search-page .baslik,
+#search-results .list-group-item {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+.search-page .baslik > a {
+    min-width: 0;
+}
+
 #search-results .list-group-item,
 #user-search-results .list-group-item {
     cursor: pointer;

@@ -128,7 +128,20 @@ document.addEventListener('DOMContentLoaded', function() {
     var query = '';
     var currentFocus = -1;  // Ok tuşlarıyla hangi item seçili
 
+    let searchController;
+
+    function cancelSearch() {
+        clearTimeout(searchTimeout);
+        activeSearchRequestToken++;
+        searchController?.abort();
+        isLoadingMore = false;
+        currentFocus = -1;
+        searchResults.style.display = 'none';
+    }
+
     function loadSearchResults(isLoadMore = false) {
+        if (isLoadingMore || !currentSearchQuery) return;
+        searchController = new AbortController();
         const q = currentSearchQuery;
         const offset = isLoadMore ? currentSearchOffset : 0;
         const requestToken = ++activeSearchRequestToken;
@@ -142,12 +155,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
         isLoadingMore = true;
 
-        fetch('/search_suggestions/?q=' + encodeURIComponent(q) + '&offset=' + offset + '&limit=20', {
+        fetch('/search_suggestions/?q=' + encodeURIComponent(q) + '&offset=' + offset + '&limit=20&compact=1', {
+            signal: searchController.signal,
             headers: {
                 'X-Requested-With': 'XMLHttpRequest'
             }
         })
-        .then(response => response.json())
+        .then(response => {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.json();
+        })
         .then(data => {
             // Ignore stale responses from previous queries/requests.
             if (requestToken !== activeSearchRequestToken) {
@@ -222,6 +239,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     };
                     searchResults.appendChild(loadMoreBtn);
                 } else {
+                    searchResults.appendChild(loadMoreBtn);
                     loadMoreBtn.style.display = 'block';
                 }
             } else {
@@ -269,10 +287,7 @@ document.addEventListener('DOMContentLoaded', function() {
         query = this.value.trim();
         currentSearchQuery = query;
 
-        // Önceki timeout'u iptal et (debounce)
-        if (searchTimeout) {
-            clearTimeout(searchTimeout);
-        }
+        cancelSearch();
 
         if (query.length > 0) {
             // Önceki sonuçları temizle
@@ -285,7 +300,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 loadSearchResults(false);
             }, 300);
         } else {
-            searchResults.style.display = 'none';
+            searchResults.replaceChildren();
             lastSearchResults = [];
             currentSearchOffset = 0;
             seenSearchKeys.clear();
@@ -333,7 +348,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Sayfanın başka yerine tıklayınca listeyi gizle
     document.addEventListener('click', function(event) {
         if (!event.target.closest('#search-input') && !event.target.closest('#search-results')) {
-            searchResults.style.display = 'none';
+            cancelSearch();
         }
     });
 
@@ -344,6 +359,11 @@ document.addEventListener('DOMContentLoaded', function() {
         // Mevcut list-group-item'lar
         var items = searchResults.querySelectorAll('.list-group-item');
 
+        if (e.isComposing) return;
+        if (e.key === 'Escape') {
+            cancelSearch();
+            return;
+        }
         if (e.keyCode === 40) {
             // Arrow Down
             e.preventDefault();
@@ -363,7 +383,7 @@ document.addEventListener('DOMContentLoaded', function() {
             e.preventDefault();
 
             // 1) Ok tuşlarıyla bir sonuç seçiliyse => tıkla
-            if (currentFocus > -1) {
+            if (currentFocus > -1 && items[currentFocus]) {
                 items[currentFocus].click();
                 return;
             }
@@ -384,6 +404,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (currentFocus >= 0 && currentFocus < items.length) {
             items[currentFocus].classList.add('active');
+            items[currentFocus].scrollIntoView({block: 'nearest'});
         }
     }
 

@@ -15,6 +15,11 @@ NAVBAR_STATUS_CACHE_SECONDS = 10
 HABIT_REMINDER_CHECK_SECONDS = 45
 
 
+def _status_response(user, data):
+    # Let older tabs detect a login change before forwarding counts.
+    return JsonResponse(data, headers={'X-Status-User': str(user.pk)})
+
+
 @login_required
 @require_GET
 @never_cache
@@ -24,7 +29,9 @@ def navbar_status(request):
     if cached_status is not None:
         notification_count = Notification.objects.filter(recipient=request.user, is_read=False).count()
         message_count = Message.objects.filter(recipient=request.user, is_read=False).count()
-        return JsonResponse({**cached_status, 'notification_count': notification_count, 'message_count': message_count})
+        return _status_response(request.user, {
+            **cached_status, 'notification_count': notification_count, 'message_count': message_count,
+        })
 
     profile, _ = UserProfile.objects.get_or_create(user=request.user)
     now = timezone.now()
@@ -48,4 +55,4 @@ def navbar_status(request):
         ),
     }
     cache.set(cache_key, status, NAVBAR_STATUS_CACHE_SECONDS)
-    return JsonResponse(status)
+    return _status_response(request.user, status)

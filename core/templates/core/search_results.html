@@ -3,7 +3,7 @@
 {% block title %}Arama Sonuçları{% endblock %}
 
 {% block content %}
-<div class="container mt-5" style="max-width: 700px;">
+<div class="container mt-5 search-page" style="max-width: 700px;">
   <!-- Arama kutusu -->
   <form method="get" action="{% url 'search' %}" class="input-group mb-4">
     <input type="text" class="form-control" name="q" placeholder="Başlık, yanıt veya kullanıcı ara..." value="{{ query }}">
@@ -38,7 +38,7 @@
             <span class="text-secondary">
               <i class="bi bi-chat-right-dots"></i>
               {{ item.object.answer_text|truncatewords:18 }}
-              <a href="{% url 'question_detail' item.object.question.slug %}#answer-{{ item.object.id }}" class="ms-1">→</a>
+              <a href="{% url 'single_answer' item.object.question.slug item.object.id %}" class="ms-1">→</a>
             </span>
           </div>
           <div class="text-muted small mt-1">
@@ -65,7 +65,7 @@
           {% if user.userprofile.photo %}
             <img src="{{ user.userprofile.photo.url }}" class="rounded-circle me-2" width="40" height="40">
           {% else %}
-            <img src="{% static 'core/images/default_avatar.png' %}" class="rounded-circle me-2" width="40" height="40">
+            <img src="{% static 'imgs/default_profile.jpg' %}" class="rounded-circle me-2" width="40" height="40">
           {% endif %}
           <a href="{% url 'user_profile' user.username %}" class="fw-bold text-primary">@{{ user.username }}</a>
         </li>
@@ -78,49 +78,6 @@
   {% include 'core/pagination.html' with page_obj=page_obj page_param='page' %}
 </div>
 
-<!-- Gelişmiş Arama Modalı -->
-<div class="modal fade" id="advancedSearchModal" tabindex="-1" aria-labelledby="advancedSearchModalLabel" aria-hidden="true">
-  <div class="modal-dialog">
-    <div class="modal-content">
-      <form method="get" action="{% url 'search' %}">
-        <div class="modal-header">
-          <h5 class="modal-title" id="advancedSearchModalLabel">Gelişmiş Arama</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
-        </div>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label">Kullanıcı Adı</label>
-            <input type="text" class="form-control" name="username" placeholder="ör. yigit" value="{{ username }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Başlangıç Tarihi</label>
-            <input type="date" class="form-control" name="date_from" value="{{ date_from }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Bitiş Tarihi</label>
-            <input type="date" class="form-control" name="date_to" value="{{ date_to }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Metin İçinde Geçen Kelime(ler)</label>
-            <input type="text" class="form-control" name="keywords" placeholder="örn. python django" value="{{ keywords }}">
-          </div>
-          <div class="mb-3">
-            <label class="form-label">Nerede Aransın?</label>
-            <select class="form-select" name="search_in">
-              <option value="all" {% if search_in == 'all' %}selected{% endif %}>Başlık (Soru) ve Yanıt</option>
-              <option value="question" {% if search_in == 'question' %}selected{% endif %}>Sadece Sorular</option>
-              <option value="answer" {% if search_in == 'answer' %}selected{% endif %}>Sadece Yanıtlar</option>
-            </select>
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-theme-primary" data-bs-dismiss="modal">Kapat</button>
-          <button type="submit" class="btn btn-theme-primary">Ara</button>
-        </div>
-      </form>
-    </div>
-  </div>
-</div>
 {% endblock %}
 
 

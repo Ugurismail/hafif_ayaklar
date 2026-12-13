@@ -1,0 +1,131 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function load(filename, elements, globals) {
+    const listeners = {};
+    const document = {
+        hidden: false,
+        getElementById: id => elements[id],
+        querySelector: () => null,
+        addEventListener(name, callback) { (listeners[name] ??= []).push(callback); },
+    };
+    const source = fs.readFileSync(path.join(__dirname, '../../static/js', filename), 'utf8');
+    vm.runInNewContext(source, {document, AbortController, URLSearchParams, ...globals});
+    return {document, listeners};
+}
+
+test('typing, clearing and closing cancel suggestions before the next debounce fires', async () => {
+    const events = {};
+    const input = {addEventListener: (name, fn) => events[name] = fn};
+    const results = {style: {}, addEventListener() {}, replaceChildren() {}, querySelectorAll: () => []};
+    let debounce, resolve, signal;
+    const {listeners} = load('base.js', {'search-input': input, 'search-results': results}, {
+        setTimeout: fn => { debounce = fn; }, clearTimeout() {},
+        fetch(url, options) {
+            assert.match(url, /compact=1/);
+            signal = options.signal;
+            return new Promise(done => { resolve = done; });
+        },
+    });
+    listeners.DOMContentLoaded[0]();
+    for (const query of ['martı', 'martılar', '']) {
+        events.input.call({value: 'mar'});
+        debounce();
+        events.input.call({value: query});
+        assert.equal(signal.aborted, true);
+        // A response can still complete after the browser canceled the request.
+        let staleRead = false;
+        resolve({ok: true, json: async () => ({get suggestions() { staleRead = true; return []; }})});
+        await flush();
+        assert.equal(staleRead, false);
+        assert.equal(results.style.display, 'none');
+    }
+    events.input.call({value: 'vapur'});
+    debounce();
+    events.keydown({key: 'Escape'});
+    assert.equal(signal.aborted, true);
+});
+
+test('a hidden chat stops polling and ignores late replies; returning keeps the draft', async () => {
+    const panelEvents = {};
+    const panel = {addEventListener: (name, fn) => panelEvents[name] = fn};
+    const element = () => ({style: {}, setAttribute() {}, addEventListener() {}, querySelector: () => null});
+    const input = element();
+    const messages = {...element(), children: []};
+    const elements = {onlineChatPanel: panel, onlineChatInput: input, onlineChatMessages: messages,
+        onlineChatUsers: element(), onlineChatForm: element(), onlineChatMeta: element(), onlineChatCount: element()};
+    const pending = [];
+    const timers = new Set();
+    const {document, listeners} = load('online_chat.js', elements, {
+        window: {setInterval(cb) { timers.add(cb); return cb; }, clearInterval: cb => timers.delete(cb),
+            setTimeout() {}, clearTimeout() {}},
+        localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+        bootstrap: {Offcanvas: {getOrCreateInstance: () => ({})}},
+        fetch: (url, {signal}) => new Promise(resolve => pending.push({signal, resolve})),
+    });
+    document.body = {classList: {add() {}, remove() {}}};
+    listeners.DOMContentLoaded[0]();
+    panelEvents['shown.bs.offcanvas']();
+    input.value = 'Yarım mesaj';
+    assert.equal(timers.size, 1);
+    document.hidden = true;
+    listeners.visibilitychange[0]();
+    assert.equal(timers.size, 0);
+    assert.ok(pending[0].signal.aborted);
+    pending[0].resolve({ok: true, json: async () => ({messages: []})});
+    await flush();
+    assert.equal(messages.innerHTML, undefined);
+    document.hidden = false;
+    listeners.visibilitychange[0]();
+    listeners.visibilitychange[0]();
+    assert.equal(timers.size, 1);
+    assert.equal(pending.length, 2);
+    assert.equal(input.value, 'Yarım mesaj');
+    panelEvents['hidden.bs.offcanvas']();
+    assert.equal(timers.size, 0);
+    assert.ok(pending[1].signal.aborted);
+});
+
+test('a competing visible tab uses the shared badge counts, with a fallback poll', async () => {
+    const badge = {textContent: '0', style: {}};
+    let channel, poll, now = 10000, calls = 0, locked = true, owner = '22';
+    class BroadcastChannel {
+        constructor(name) { this.name = name; channel = this; }
+        postMessage(data) { this.sent = data; }
+    }
+    const {listeners} = load('navbar_status.js', {
+        'notification-badge': badge, mainNavbar: {dataset: {statusUser: '11'}},
+    }, {
+        Date: {now: () => now}, BroadcastChannel,
+        window: {BroadcastChannel, addEventListener() {}, navigator: {locks: {
+            request: (name, opts, fn) => fn(locked ? null : {}),
+        }}},
+        setTimeout() {}, clearTimeout() {}, setInterval(fn) { poll = fn; }, clearInterval() {},
+        fetch: async () => {
+            calls++;
+            return {ok: true, headers: {get: k => k === 'X-Status-User' ? owner : 'application/json'},
+                json: async () => ({notification_count: 6})};
+        },
+    });
+    listeners.DOMContentLoaded[0]();
+    await flush();
+    assert.equal(calls, 0);
+    assert.equal(channel.name, 'hafif-navbar-11');
+    channel.onmessage({data: {notification_count: 3}});
+    assert.equal(badge.textContent, '3');
+    locked = false;
+    now += 15000;
+    await poll();
+    assert.equal(calls, 1);
+    assert.equal(badge.textContent, '3');
+    assert.equal(channel.sent, undefined);
+    owner = '11';
+    now += 15000;
+    await poll();
+    assert.equal(channel.sent.notification_count, 6);
+    assert.equal(badge.textContent, '6');
+});

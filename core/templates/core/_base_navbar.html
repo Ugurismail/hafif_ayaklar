@@ -1,7 +1,7 @@
 {% load static %}
 
     <!-- Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-light fixed-top" id="mainNavbar">
+    <nav class="navbar navbar-expand-lg navbar-light fixed-top" id="mainNavbar"{% if user.is_authenticated %} data-status-user="{{ user.pk }}"{% endif %}>
         <div class="container-fluid">
             <!-- Logo ve Marka -->
             <a class="navbar-brand d-flex align-items-center" href="{% url 'user_homepage' %}">

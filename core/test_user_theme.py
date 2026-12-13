@@ -83,6 +83,7 @@ class AstraThemeTests(TestCase):
     preset = 'astra'
     label = 'Astra'
     background = '#F4F6F7'
+    font = 'Georgia'
 
     def setUp(self):
         # Homepage's shared ID cache outlives Django's per-test database rollback.
@@ -95,12 +96,12 @@ class AstraThemeTests(TestCase):
         source = self.response.content.decode().split(f'"{self.preset}":', 1)[1].lstrip()
         self.theme, _ = json.JSONDecoder().raw_decode(source)
 
-    def test_preset_is_available_with_system_font_and_existing_themes(self):
+    def test_preset_is_available_with_expected_font_and_existing_themes(self):
         self.assertContains(self.response, f'<option value="{self.preset}">{self.label}</option>')
         self.assertContains(self.response, 'value="default"')
         self.assertContains(self.response, 'value="gpt56"')
-        self.assertEqual(self.theme['font_family'], 'Georgia')
-        self.assertTrue(is_system_font(self.theme['font_family']))
+        self.assertEqual(self.theme['font_family'], self.font)
+        self.assertEqual(is_system_font(self.theme['font_family']), self.font == 'Georgia')
 
     def test_save_is_personal_persists_colors_and_preserves_quota(self):
         quota = self.user.userprofile.invitation_quota
@@ -131,6 +132,14 @@ class AstraThemeTests(TestCase):
                  ('button_text_color', 'button_background_color'),
                  ('secondary_button_text_color', 'secondary_button_background_color'),
                  ('tbas_color', 'background_color'), ('tab_text_color', 'tab_background_color')]
+        pairs += [('text_color', 'yanit_card'), ('text_color', 'answer_background_color'),
+                  ('text_color', 'message_bubble_color'), ('icon_color', 'content_background_color'),
+                  ('link_color', 'content_background_color'), ('link_hover_color', 'hover_background_color'),
+                  ('button_text_color', 'button_hover_background_color'),
+                  ('secondary_button_text_color', 'secondary_button_hover_background_color'),
+                  ('dropdown_hover_text_color', 'dropdown_hover_background_color'),
+                  ('tab_active_text_color', 'tab_active_background_color'),
+                  ('nav_link_hover_color', 'nav_link_hover_bg'), ('pagination_text_color', 'pagination_background_color')]
         for foreground, background in pairs:
             light, dark = sorted([luminance(self.theme[foreground]), luminance(self.theme[background])], reverse=True)
             self.assertGreaterEqual((light + .05) / (dark + .05), 4.5, foreground)
@@ -147,22 +156,31 @@ class Astra63ThemeTests(AstraThemeTests):
         self.assertEqual(self.theme.keys(), astra.keys())
 
 
+class YakamozThemeTests(Astra63ThemeTests):
+    preset = 'yakamoz'
+    label = 'Yakamoz'
+    background = '#0F212C'
+    font = 'Gelasio'
+
+
 class FontCatalogTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(username='font-catalog-test')
         self.client.force_login(self.user)
 
-    def test_forty_additions_are_grouped_unique_and_not_eagerly_requested(self):
+    def test_additions_are_grouped_unique_and_not_eagerly_requested(self):
         response = self.client.get(reverse('user_settings'))
         page = html.fromstring(response.content)
         values = page.xpath('//*[@id="font_family"]//option/@value')
         additions = [value for group in additional_font_options().values() for value, _ in group]
-        self.assertEqual(len(additions), 40)
+        self.assertEqual(len(additions), 61)
+        self.assertEqual(len(values), 116)
         self.assertEqual(len(values), len(set(values)))
         self.assertTrue(set(additions).issubset(values))
         self.assertEqual(len(ADDITIONAL_FONT_FAMILIES), 5)
         font_requests = page.xpath('//link[contains(@href, "fonts.googleapis.com")]/@href')
-        self.assertFalse(any('Literata' in href or 'Manrope' in href for href in font_requests))
+        self.assertFalse(any(name in href for href in font_requests for name in additions))
+        self.assertNotContains(response, 'css2?family=Gelasio')
         self.assertEqual(page.xpath('//label[@for="font_size"]/text()'), ['Yazı Boyutu:'])
 
     def test_each_added_family_survives_save_and_is_selected_on_reload(self):
