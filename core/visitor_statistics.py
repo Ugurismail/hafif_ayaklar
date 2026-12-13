@@ -5,7 +5,7 @@ from django.db.models import Count, Min, Q
 from django.db.models.functions import TruncMonth, TruncWeek
 from django.utils import timezone
 
-from .models import DailyVisitor, VisitSession
+from .models import VisitSession
 from .visits import PREFIX
 
 
@@ -88,13 +88,11 @@ def visitor_report(params):
     span = span if span in RANGES else "30d"
     group = group if group in GROUPS else "day"
     visits = _visits().filter(date__lte=today)
-    legacy = DailyVisitor.objects.filter(date__lte=today)
     # Never present days before the first measurement as observed zeroes.
     start = visits.aggregate(first=Min("date"))["first"]
     if span != "all":
         since = today - timedelta(days=int(span[:-1]) - 1)
         visits = visits.filter(date__gte=since)
-        legacy = legacy.filter(date__gte=since)
         if start:
             start = max(since, start)
     return {
@@ -107,5 +105,4 @@ def visitor_report(params):
         "visitor_dates": _label(start, today) if start else "",
         "visitor_summary": _summary(visits),
         "visitor_series": _series(visits, start, today, group),
-        "legacy_days": legacy.values("date").annotate(total=Count("pk")).order_by("-date"),
     }

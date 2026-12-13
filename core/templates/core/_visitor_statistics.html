@@ -18,6 +18,7 @@
     </div>
   </div>
 
+  {% if visitor_series %}
   <section class="vs-panel" aria-labelledby="vs-title">
     <header class="vs-heading">
       <div>
@@ -39,51 +40,30 @@
         <button type="submit">Uygula</button>
       </form>
     </header>
-    {% if visitor_series %}
-      <div class="vs-metrics" role="group" aria-label="Dönem toplamları ve grafik seçimi">
-        <button type="button" data-metric="unique" aria-pressed="true">Tahmini tekil <b>{{ visitor_summary.unique }}</b></button>
-        <button type="button" data-metric="members" aria-pressed="false">Üye <b>{{ visitor_summary.members }}</b></button>
-        <button type="button" data-metric="guests" aria-pressed="false">Misafir <b>{{ visitor_summary.guests }}</b></button>
-      </div>
-      <div class="vs-plot" hidden>
-        <svg id="visitorTrendChart" role="img" aria-label="Ziyaretçi grafiği"></svg>
-        <input type="range" min="0" aria-label="Grafikteki tarihi seç" id="vs-cursor">
-        <output for="vs-cursor" id="vs-value"></output>
-      </div>
-      <p class="vs-sub vs-note">Seçtiğin dönemde tekrar gelenler tekil ziyaretçi toplamına yalnızca bir kez eklenir.</p>
-      <details>
-        <summary>Verileri tablo olarak gör</summary>
-        <div class="vs-scroll">
-          <table>
-            <thead><tr><th>Dönem</th><th>Tahmini tekil</th><th>Üye</th><th>Misafir</th></tr></thead>
-            <tbody>
-            {% for row in visitor_series reversed %}
-              <tr><th scope="row">{{ row.label }}</th><td>{{ row.unique }}</td><td>{{ row.members }}</td><td>{{ row.guests }}</td></tr>
-            {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </details>
-      {{ visitor_series|json_script:"visitorChartData" }}
-    {% else %}
-      <p class="vs-empty">Bu dönemde henüz yeni yöntemle ölçülen bir ziyaret yok.</p>
-    {% endif %}
+    <div class="vs-metrics" role="group" aria-label="Dönem toplamları ve grafik seçimi">
+      <button type="button" data-metric="unique" aria-pressed="true">Tahmini tekil <b>{{ visitor_summary.unique }}</b></button>
+      <button type="button" data-metric="members" aria-pressed="false">Üye <b>{{ visitor_summary.members }}</b></button>
+      <button type="button" data-metric="guests" aria-pressed="false">Misafir <b>{{ visitor_summary.guests }}</b></button>
+    </div>
+    <div class="vs-plot" hidden>
+      <svg id="visitorTrendChart" role="img" aria-label="Ziyaretçi grafiği"></svg>
+      <input type="range" min="0" aria-label="Grafikteki tarihi seç" id="vs-cursor">
+      <output for="vs-cursor" id="vs-value"></output>
+    </div>
     <details>
-      <summary>Nasıl sayılıyor?</summary>
-      <p>Giriş yapan üyeler hesaplarına göre sayılır. Seçilen dönemde giriş yapılmayan her tarayıcı, 30 günlük imzalı çerezle bir misafir olarak sayılır. Aynı hesabın birden fazla cihazdan girişi tek üye sayılır.</p>
-      <p>Yeni bir misafiri saymak için sayfanın görünür olduğunu bildiren tarayıcıyı veya çerezle açılan ikinci sayfayı bekleriz. Bilinen botlar, başarısız istekler, yönetim ve istatistik sayfaları hariç tutulur. Çerez silme, farklı tarayıcılar ve tanınmayan botlar tahmini etkileyebilir.</p>
-      <p>Günler İstanbul saatine göre hesaplanır. Haftalar pazartesi başlar. Grafik yalnızca seçili tarihleri içerir ve sayfa açıldığında hesaplanır.</p>
+      <summary>Verileri tablo olarak gör</summary>
+      <div class="vs-scroll">
+        <table>
+          <thead><tr><th>Dönem</th><th>Tahmini tekil</th><th>Üye</th><th>Misafir</th></tr></thead>
+          <tbody>
+          {% for row in visitor_series reversed %}
+            <tr><th scope="row">{{ row.label }}</th><td>{{ row.unique }}</td><td>{{ row.members }}</td><td>{{ row.guests }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
     </details>
-    {% if legacy_days %}
-      <details{% if not visitor_series %} open{% endif %}>
-        <summary>Önceki yöntemle ölçülen günlük ziyaretçiler</summary>
-        <p>Eski kayıtlar her gün farklı bir kimlik kullanıyordu. Aynı kişiyi günler arasında ayırt edemediğimiz için bu değerleri yeni toplamlara eklemedik.</p>
-        <div class="vs-scroll">
-          <table><thead><tr><th>Tarih</th><th>Günlük tahmin</th></tr></thead><tbody>
-          {% for day in legacy_days %}<tr><th scope="row">{{ day.date|date:"d.m.Y" }}</th><td>{{ day.total }}</td></tr>{% endfor %}
-          </tbody></table>
-        </div>
-      </details>
-    {% endif %}
+    {{ visitor_series|json_script:"visitorChartData" }}
   </section>
+  {% endif %}
 </section>

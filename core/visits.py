@@ -1,4 +1,5 @@
 """First-party visit measurement. No IP addresses, URLs or user agents are stored."""
+import logging
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -14,12 +15,14 @@ from django.views.decorators.http import require_POST
 from .models import VisitSession
 
 
+logger = logging.getLogger(__name__)
+
 COOKIE = "_visit_token"
 COOKIE_AGE = 30 * 24 * 60 * 60
 SALT = "visits.browser.v2"
 INACTIVITY = timedelta(minutes=30)
 PREFIX = "v2:"
-EXCLUDED = ("/admin/", "/statistics/", "/static/", "/media/", "/.well-known/")
+EXCLUDED = ("/admin/", "/statistics/visit/", "/static/", "/media/", "/.well-known/")
 BOT_MARKERS = (
     "bot", "crawler", "spider", "slurp", "baiduspider", "yandex", "duckduckbot",
     "bingpreview", "facebookexternalhit", "twitterbot", "linkedinbot", "telegrambot",
@@ -60,24 +63,43 @@ def browser_id(request):
         return None
 
 
-def finish_navigation(request, response, browser):
+def prepare_navigation(request):
+    if not is_navigation(request):
+        return
+    existing = browser_id(request)
+    request.visit_browser = existing or uuid4().hex
+    request.issue_visit_cookie = not existing
+    request.confirm_guest_visit = not existing and not request.user.is_authenticated
+
+
+def record_navigation(request):
+    # The statistics view needs the signed-in reader in its first result.
+    # Other pages wait until the response is known to be a successful document.
+    browser = getattr(request, "visit_browser", None)
+    if browser and not getattr(request, "visit_recorded", False):
+        record_visit(request, browser)
+        request.visit_recorded = True
+
+
+def finish_navigation(request, response):
     """Issue a signed cookie only on an actual, successful HTML page."""
+    if not getattr(request, "visit_browser", None):
+        return
     match = request.resolver_match
     if (response.status_code != 200 or response.streaming
             or response.get("Content-Type", "").partition(";")[0].lower() not in ("text/html", "application/xhtml+xml")
             or "attachment" in response.get("Content-Disposition", "").lower()
             or (match and "admin" in match.app_names)):
         return
-    if not browser:
-        browser = uuid4().hex
-        response.set_signed_cookie(COOKIE, browser, salt=SALT, max_age=COOKIE_AGE,
+    if request.issue_visit_cookie:
+        response.set_signed_cookie(COOKIE, request.visit_browser, salt=SALT, max_age=COOKIE_AGE,
                                    secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite="Lax")
         patch_cache_control(response, private=True)
-        if not request.user.is_authenticated:
+        if request.confirm_guest_visit:
             # A single anonymous GET can be a scanner. Wait for our visible
             # page's confirmation, or the next page with the signed cookie.
             return
-    record_visit(request, browser)
+    record_navigation(request)
 
 
 @require_POST
@@ -114,7 +136,8 @@ def record_visit(request, browser):
             VisitSession.objects.get_or_create(
                 visit_token=token, defaults={"date": day, "visitor_hash": key, "user_id": user_id},
             )
-    except DatabaseError:
-        # Analytics must not take down the page.
+    except DatabaseError as exc:
+        # Report the failure without logging user, cookie or query details.
+        logger.warning("Visitor measurement write failed (%s)", type(exc).__name__)
         return
     cache.set(throttle, user_id or 0, 30)

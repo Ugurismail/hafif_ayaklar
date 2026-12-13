@@ -10,7 +10,7 @@ from django.shortcuts import render
 from django.utils import timezone
 
 from .models import UserProfile
-from .visits import browser_id, finish_navigation, is_navigation
+from .visits import finish_navigation, prepare_navigation
 
 
 class ServerTimingMiddleware:
@@ -93,15 +93,11 @@ class LastSeenMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        eligible = is_navigation(request)
-        browser = browser_id(request) if eligible else None
-        if eligible and not browser and not request.user.is_authenticated:
-            request.confirm_guest_visit = True
+        prepare_navigation(request)
         response = self.get_response(request)
         if not request.resolver_match or request.resolver_match.url_name != "confirm_visit":
             self._update_last_seen(request)
-        if eligible:
-            finish_navigation(request, response, browser)
+        finish_navigation(request, response)
         return response
 
     def _update_last_seen(self, request):

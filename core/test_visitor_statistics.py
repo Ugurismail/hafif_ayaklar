@@ -104,8 +104,12 @@ class VisitTests(TestCase):
             self.assertNotIn(COOKIE, c.get(self.url).cookies)
         c = Client(**HEADERS)
         c.force_login(self.user)
-        for url in (reverse("site_statistics"), reverse("admin:login")):
-            self.assertNotIn(COOKIE, c.get(url).cookies)
+        self.assertNotIn(COOKIE, c.get(reverse("admin:login")).cookies)
+        for changes in ({"HTTP_DNT": "1"}, {"HTTP_SEC_GPC": "1"}, {"HTTP_SEC_PURPOSE": "prefetch"},
+                        {"HTTP_SEC_FETCH_DEST": "empty"}, {"HTTP_USER_AGENT": "Googlebot/1"}):
+            response = c.get(reverse("site_statistics"), **changes)
+            self.assertNotIn(COOKIE, response.cookies)
+            self.assertEqual(response.context["today_visitors"]["unique"], 0)
         self.assertFalse(VisitSession.objects.exists())
 
     def test_status_and_content_type_checked_before_tracking(self):
@@ -133,8 +137,37 @@ class VisitTests(TestCase):
     def test_database_failure_does_not_break_page(self):
         c = self.guest()
         cache.clear()
-        with patch("core.visits.VisitSession.objects.filter", side_effect=OperationalError()):
-            self.assertEqual(c.get(self.url).status_code, 200)
+        with self.assertLogs("core.visits", level="WARNING") as logs:
+            with patch("core.visits.VisitSession.objects.filter", side_effect=OperationalError("private")):
+                self.assertEqual(c.get(self.url).status_code, 200)
+        self.assertEqual(logs.records[0].getMessage(), "Visitor measurement write failed (OperationalError)")
+
+    def test_first_statistics_page_includes_signed_in_reader_and_one_chart_point(self):
+        self.client.force_login(self.user)
+        url = reverse("site_statistics")
+        for params in ({"tab": "visitor-trend"}, {}, {"visitor_group": "week"}):
+            page = self.client.get(url, params, **HEADERS)
+            self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
+            self.assertEqual([row["unique"] for row in page.context["visitor_series"]], [1])
+            self.assertContains(page, "visitorTrendChart")
+        self.assertEqual(VisitSession.objects.count(), 1)
+        self.assertIn(COOKIE, self.client.cookies)
+
+    def test_first_page_then_statistics_counts_member_once_with_old_cookie(self):
+        self.client.force_login(self.user)
+        self.client.cookies[COOKIE] = "4d49b119-73b1-44c7-9617-14bf29467ee5"
+        self.assertEqual(self.client.get(self.url, **HEADERS).status_code, 200)
+        self.assertEqual(VisitSession.objects.count(), 1)
+        page = self.client.get(reverse("site_statistics"), **HEADERS)
+        self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
+        self.assertEqual(VisitSession.objects.count(), 1)
+
+    def test_statistics_after_guest_login_never_counts_reader_twice(self):
+        c = self.guest()
+        c.force_login(self.user)
+        page = c.get(reverse("site_statistics"), **HEADERS)
+        self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 0, "unique": 1})
+        self.assertEqual(VisitSession.objects.count(), 1)
 
     def test_statistics_show_only_three_audience_metrics(self):
         url = reverse("site_statistics")
@@ -142,8 +175,11 @@ class VisitTests(TestCase):
         self.guest()
         self.client.force_login(self.user)
         page = self.client.get(url, {"tab": "visitor-trend"}, **HEADERS)
-        self.assertEqual(page.context["today_visitors"], {"members": 0, "guests": 1, "unique": 1})
+        self.assertEqual(page.context["today_visitors"], {"members": 1, "guests": 1, "unique": 2})
         self.assertContains(page, "data-metric=", count=3)
+        self.assertNotContains(page, "Nasıl sayılıyor")
+        self.assertNotContains(page, "Önceki yöntemle")
+        self.assertNotContains(page, "Seçtiğin dönemde tekrar")
         self.assertNotContains(page, "Şu an aktif")
         self.assertNotContains(page, "Toplam ziyaret")
         self.assertNotContains(page, "sessions")
@@ -197,9 +233,12 @@ class ReportTests(TestCase):
         self.assertEqual(empty["selected_visitor_range"], "30d")
         self.assertEqual(empty["selected_visitor_group"], "day")
         self.assertEqual(empty["visitor_series"], [])
-        self.assertEqual(empty["legacy_days"][0]["total"], 1)
+        self.assertNotIn("legacy_days", empty)
         self.assertEqual(empty["visitor_summary"]["unique"], 0)
         self.client.force_login(self.user)
         resp = self.client.get(reverse("site_statistics"), {"tab": "visitor-trend"})
-        self.assertContains(resp, "Önceki yöntemle")
+        self.assertNotContains(resp, "Önceki yöntemle")
+        self.assertNotContains(resp, "Nasıl sayılıyor")
+        self.assertNotContains(resp, "yeni yöntemle")
+        self.assertEqual(DailyVisitor.objects.count(), 1)
         self.assertNotContains(resp, "a" * 64)
