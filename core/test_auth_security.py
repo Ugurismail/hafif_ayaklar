@@ -1,3 +1,6 @@
+import re
+from unittest.mock import patch
+
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import User
 from django.conf import settings
@@ -112,6 +115,24 @@ class AuthenticationSecurityTests(TestCase):
                 page = html.fromstring(response.content)
                 first_script = page.xpath('//script')[0]
                 self.assertIn("removeItem('savedPassword')", first_script.text)
+
+    @patch('core.middleware.SLOW_LOGIN_MS', 0)
+    def test_login_phase_timing_only_for_successful_redirects(self):
+        with self.assertNoLogs('core.middleware', level='INFO'):
+            for response in (self.client.get(reverse('login')), self.login(data={'password': 'wrong'})):
+                self.assertNotIn('login-', response['Server-Timing'])
+        with self.assertLogs('core.middleware', level='INFO') as logs:
+            response = self.login(data={'next': '/private-test-page/'})
+        self.assertEqual(response.status_code, 302)
+        timing = response['Server-Timing']
+        durations = {k: float(v) for k, v in re.findall(r'([a-z-]+);dur=([0-9.]+)', timing)}
+        elapsed = sum(durations['login-' + k] for k in ('pre', 'limit', 'auth', 'session', 'post'))
+        self.assertAlmostEqual(durations['app'], elapsed, delta=0.4)
+        self.assertGreaterEqual(durations['login-cpu'], durations['login-auth-cpu'])
+        self.assertIn('Slow login app=', logs.output[0])
+        self.assertIn('login-auth-cpu;dur=', logs.output[0])
+        for value in (self.user.username, self.password, '/private-test-page/', self.client.session.session_key):
+            self.assertNotIn(value, timing + logs.output[0])
 
     def test_login_responses_are_not_cacheable(self):
         for response in (self.client.get(reverse('login')), self.login(data={'password': 'wrong'}), self.login()):

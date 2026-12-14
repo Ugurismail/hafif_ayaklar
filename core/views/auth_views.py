@@ -7,6 +7,7 @@ Authentication and invitation views
 - create_invitation
 """
 
+import time
 import uuid
 from django.contrib import messages
 from django.contrib.auth import login, logout
@@ -100,10 +101,16 @@ def user_login(request):
     remember_me = bool(request.POST.get('remember_me'))
     if request.method == 'POST':
         form = LoginForm(request, data=request.POST)
+        auth_start = time.perf_counter()
+        auth_cpu = time.thread_time()
         if form.is_valid():
+            auth_cpu = time.thread_time() - auth_cpu
+            auth_end = time.perf_counter()
             user = form.get_user()
 
             login(request, user)
+            # Record timings only after successful login. No account or form values.
+            request.login_phases = (auth_start, auth_end, time.perf_counter(), auth_cpu)
 
             # Eğer "beni hatırla" seçilmediyse, oturum tarayıcı kapanınca sonlansın
             if not remember_me:

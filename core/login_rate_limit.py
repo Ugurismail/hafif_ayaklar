@@ -8,6 +8,7 @@ import json
 import logging
 import math
 import re
+import time
 import unicodedata
 
 from django.conf import settings
@@ -174,7 +175,9 @@ class LoginRateLimitMiddleware(MiddlewareMixin):
             return None
         request.sensitive_post_parameters = ('password',)
         try:
+            started = time.perf_counter()
             retry = reserve_login_attempt(request)
+            request.login_limit_seconds = time.perf_counter() - started
         except (DatabaseError, ValueError):
             # A failed counter must never silently turn into unlimited guesses.
             logger.error('Login rate limit unavailable; authentication was not attempted')

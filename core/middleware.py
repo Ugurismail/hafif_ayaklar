@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from datetime import timedelta
 
@@ -11,6 +12,10 @@ from django.utils import timezone
 
 from .models import UserProfile
 from .visits import browser_id, finish_navigation, is_navigation
+
+
+logger = logging.getLogger(__name__)
+SLOW_LOGIN_MS = 750
 
 
 class ServerTimingMiddleware:
@@ -32,11 +37,13 @@ class ServerTimingMiddleware:
                 query_count += 1
                 database_seconds += time.perf_counter() - started_at
 
+        cpu_start = time.thread_time()
         started_at = time.perf_counter()
         with connection.execute_wrapper(measure_query):
             response = self.get_response(request)
 
-        total_ms = (time.perf_counter() - started_at) * 1000
+        end = time.perf_counter()
+        total_ms = (end - started_at) * 1000
         database_ms = database_seconds * 1000
         application_ms = max(0.0, total_ms - database_ms)
         view_timing = response.get('Server-Timing')
@@ -46,6 +53,23 @@ class ServerTimingMiddleware:
             f'python;dur={application_ms:.1f}'
             + (f', {view_timing}' if view_timing else '')
         )
+        if response.status_code == 302 and hasattr(request, 'login_phases'):
+            # These five elapsed intervals partition app time. CPU and SQL overlap them.
+            auth_start, auth_end, session_end, auth_cpu = request.login_phases
+            limit = getattr(request, 'login_limit_seconds', 0)
+            phases = {
+                'pre': max(0, auth_start - started_at - limit),
+                'limit': limit,
+                'auth': auth_end - auth_start,
+                'session': session_end - auth_end,
+                'post': end - session_end,
+                'cpu': time.thread_time() - cpu_start,
+                'auth-cpu': auth_cpu,
+            }
+            detail = ', '.join(f'login-{name};dur={seconds * 1000:.1f}' for name, seconds in phases.items())
+            response['Server-Timing'] += ', ' + detail
+            if total_ms >= SLOW_LOGIN_MS:
+                logger.info('Slow login app=%.1fms db=%.1fms queries=%d %s', total_ms, database_ms, query_count, detail)
         return response
 
 
