@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 User = get_user_model()
 from django.db.models.signals import pre_save, post_save, post_delete
 from django.dispatch import receiver
-from .models import UserProfile, Answer, Question, QuestionRelationship
+from .models import UserProfile, Answer, Question, QuestionRelationship, SiteWordSnapshot
 
 
 @receiver(pre_save, sender=Answer)
@@ -22,6 +22,19 @@ def collect_notification_content_changes(sender, instance, raw=False, using='def
     instance._notification_content_changed = text != previous
     if sender is Answer and text != previous:
         instance._new_mention_usernames = set(extract_mentions(text)) - set(extract_mentions(previous))
+
+
+@receiver(post_save, sender=Answer)
+@receiver(post_save, sender=Question)
+def invalidate_saved_text(sender, instance, created, using, raw=False, **kwargs):
+    if raw or created or getattr(instance, '_notification_content_changed', False):
+        SiteWordSnapshot.invalidate(using, added=instance if created and not raw else None)
+
+
+@receiver(post_delete, sender=Answer)
+@receiver(post_delete, sender=Question)
+def invalidate_deleted_text(sender, using, **kwargs):
+    SiteWordSnapshot.invalidate(using)
 
 
 @receiver(post_save, sender=Answer)

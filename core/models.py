@@ -240,7 +240,45 @@ class AttendanceDayState(models.Model):
         return f"Attendance marks: {self.date}"
 
 
+class SiteWordSnapshot(models.Model):
+    """One shared aggregate. Never cache rendered pages, profiles or filter inputs."""
+    generation = models.UUIDField(default=uuid.uuid4, editable=False)
+    summary = models.JSONField(default=dict)
+    vocabulary = models.BinaryField(default=bytes)
+    question_cursor = models.BigIntegerField(default=0)
+    answer_cursor = models.BigIntegerField(default=0)
+
+    @classmethod
+    def invalidate(cls, using, *, added=None):
+        rows = cls.objects.using(using).filter(pk=1)
+        generation = uuid.uuid4()
+        if added is not None:
+            # A late commit with a lower ID must force a rebuild, otherwise a
+            # cursor-based scan could permanently skip it.
+            cursor = added._meta.model_name + '_cursor'
+            if rows.filter(**{cursor + '__lt': added.pk}).update(generation=generation):
+                return
+        rows.update(generation=generation, summary={}, vocabulary=b'',
+                    question_cursor=0, answer_cursor=0)
+
+
+class ContentQuerySet(models.QuerySet):
+    """Django bulk writes bypass the post_save signal."""
+    def update(self, **kwargs):
+        changed = super().update(**kwargs)
+        if changed and ('answer_text' in kwargs or 'question_text' in kwargs):
+            SiteWordSnapshot.invalidate(self.db)
+        return changed
+
+    def bulk_create(self, *args, **kwargs):
+        rows = super().bulk_create(*args, **kwargs)
+        if rows:
+            SiteWordSnapshot.invalidate(self.db)
+        return rows
+
+
 class Question(models.Model):
+    objects = ContentQuerySet.as_manager()
     question_text = models.CharField(max_length=255)
     slug = models.SlugField(max_length=300, unique=True, blank=True)  # SEO-friendly URL
     subquestions = models.ManyToManyField('self', symmetrical=False, related_name='parent_questions', blank=True)
@@ -348,6 +386,7 @@ class QuestionRelationship(models.Model):
 
 
 class Answer(models.Model):
+    objects = ContentQuerySet.as_manager()
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='answers')
     answer_text = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)

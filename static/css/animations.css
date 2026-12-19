@@ -526,6 +526,10 @@ textarea.auto-expand.expanded {
     transform: scale(0.98);
 }
 
+#naber:not([data-disable-single-answer-nav="1"]) .answer.random-item-card .answer-text {
+    cursor: pointer;
+}
+
 /* Question detail: keep hover feel but remove click "jump" + pointer cursor
    when navigation-to-single-answer is disabled. */
 [data-disable-single-answer-nav="1"] .answer.random-item-card {

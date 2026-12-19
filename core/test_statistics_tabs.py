@@ -41,7 +41,7 @@ class StatisticsTabTests(TestCase):
         self.assertNotContains(response, "visitor_statistics.js")
 
     def test_visitor_filters_skip_text_and_reference_scans(self):
-        with patch("core.views.site_views.word_tokens", side_effect=AssertionError), \
+        with patch("core.word_statistics.word_tokens", side_effect=AssertionError), \
                 patch("core.views.site_views.build_reference_usage_counts", side_effect=AssertionError), \
                 CaptureQueriesContext(connection) as queries:
             response = self.client.get(self.url, {"tab": "visitor-trend", "visitor_range": "7d"})

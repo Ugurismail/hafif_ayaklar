@@ -303,47 +303,19 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
     }
 
-    document.querySelectorAll('.answer.random-item-card').forEach(card => {
-        const answerTextElements = card.querySelectorAll('.answer-text');
-
-        answerTextElements.forEach(answerText => {
-            answerText.style.cursor = 'pointer';
-
-            answerText.addEventListener('click', function(e) {
-                // Don't navigate if user has selected text
-                const selection = window.getSelection();
-                if (selection && selection.toString().length > 0) {
-                    return;
-                }
-
-                // Don't navigate when interacting with clickable/expandable UI inside answer text.
-                const clickedElement = e.target;
-                if (clickedElement.closest(
-                    'a, button, input, textarea, select, label, [role="button"], [data-bs-toggle], ' +
-                    '.read-more, .bibliography-section, .answer-image-toggle, details, summary, img, ' +
-                    '.tanim-popover, .reference-tooltip'
-                )) {
-                    return;
-                }
-
-                // Get the single answer URL from the copy-link button in parent card
-                const copyLinkBtn = card.querySelector('.copy-link-btn');
-
-                if (copyLinkBtn) {
-                    const singleAnswerUrl = copyLinkBtn.dataset.url;
-
-                    if (singleAnswerUrl) {
-                        window.location.href = singleAnswerUrl;
-                    }
-                }
-            });
-        });
+    // Also handle the cards inserted after the login landing page has rendered.
+    document.addEventListener('click', function(event) {
+        const text = event.target.closest('.answer.random-item-card .answer-text');
+        if (!text || event.defaultPrevented || window.getSelection()?.toString()) return;
+        if (event.target.closest(
+            'a, button, input, textarea, select, label, [role="button"], [data-bs-toggle], ' +
+            '.read-more, .bibliography-section, .answer-image-toggle, details, summary, img, ' +
+            '.tanim-popover, .reference-tooltip'
+        )) return;
+        const card = text.closest('.answer.random-item-card');
+        const url = card.querySelector('.copy-link-btn')?.dataset.url;
+        if (url) window.location.href = url;
     });
-
-    // Note: We don't need stopPropagation here because the card click handler
-    // already checks for interactive elements and returns early if clicked.
-    // Using stopPropagation would prevent other event handlers (like vote_save.js)
-    // from working properly.
 });
 
 // ========== EXPORT UTILITIES ==========

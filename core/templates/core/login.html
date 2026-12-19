@@ -1,7 +1,13 @@
 {% extends 'core/base.html' %}
 {% load static %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/password_visibility.css' %}">{% endblock %}
-{% block extra_js %}<script defer src="{% static 'js/password_visibility.js' %}"></script>{% endblock %}
+{% block extra_js %}
+<script>
+    if (window.fetch && window.AbortController) {
+        document.getElementById('progressive-home').disabled = false;
+    }
+</script>
+<script defer src="{% static 'js/password_visibility.js' %}"></script>{% endblock %}
 
 {% block content %}
 <div class="container mt-5 d-flex justify-content-center">
@@ -10,6 +16,7 @@
             <h2 class="card-title text-center mb-4">Giriş Yap</h2>
             <form method="post" id="login-form" data-password-controls>
                 {% csrf_token %}
+                <input type="hidden" name="progressive_home" id="progressive-home" value="1" disabled>
                 <input type="hidden" name="next" value="{{ next }}">
                 <div class="mb-3">
                     <label for="{{ form.username.id_for_label }}" class="form-label">Kullanıcı Adı</label>

@@ -3,17 +3,19 @@
 import random
 import time
 from hashlib import blake2s
-from collections import Counter
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core import signing
 from django.core.cache import cache, caches
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST, require_GET
+from django.views.decorators.vary import vary_on_headers
 
 from ..answer_git import attach_answer_revision_metadata, render_answer_content_html
 from ..content_link_preload import preload_content_links
@@ -24,7 +26,7 @@ from ..services import VoteSaveService
 from ..templatetags.custom_tags import truncate_math_safe
 from ..utils import build_reference_usage_counts, paginate_queryset
 from ..visitor_statistics import today_visitors, visitor_report
-from ..word_statistics import excluded_word_set, normalize_word, word_tokens
+from ..word_statistics import site_text_statistics
 
 HOMEPAGE_ANSWER_CACHE_SECONDS = 120
 HOMEPAGE_STATIC_CARD_SECONDS = 3600
@@ -86,7 +88,58 @@ def _attach_homepage_answer_content(answers):
     return len(missing_items)
 
 
+def _home_card_context(selected_answer_ids, user):
+    answer_map = {
+        answer.id: answer
+        for answer in Answer.objects.filter(id__in=selected_answer_ids).select_related(
+            'question',
+            'user',
+        ).only(
+            'answer_text', 'created_at', 'updated_at', 'upvotes', 'downvotes',
+            'question__slug', 'question__question_text', 'user__username',
+        )
+    }
+    random_items = [
+        answer_map[answer_id]
+        for answer_id in selected_answer_ids
+        if answer_id in answer_map
+    ]
+    attach_answer_revision_metadata(random_items, current_user=user)
+
+    if random_items:
+        VoteSaveService.annotate_user_votes(random_items, user, Answer)
+        saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(random_items, user, Answer)
+    else:
+        saved_answer_ids = set()
+        answer_save_dict = {}
+
+    return {
+        'random_items': random_items,
+        'saved_answer_ids': saved_answer_ids,
+        'answer_save_dict': answer_save_dict,
+    }
+
+
+@never_cache
+@require_GET
+def _remaining_home_cards(request):
+    if not request.user.is_authenticated:
+        return HttpResponse(status=403)
+    try:
+        ids = signing.loads(request.headers['X-Home-Cards'], salt=f'home-cards:{request.user.pk}', max_age=300)
+    except signing.BadSignature:
+        return HttpResponse(status=400)
+    context = _home_card_context(ids, request.user)
+    _attach_homepage_answer_content(context['random_items'])
+    response = render(request, 'core/_homepage_cards.html', context)
+    response['X-Home-Cards'] = '1'
+    return response
+
+
+@vary_on_headers('X-Home-Cards')
 def user_homepage(request):
+    if 'X-Home-Cards' in request.headers:
+        return _remaining_home_cards(request)
     start = time.perf_counter()
     cpu_start = time.thread_time()
     left_context = left_frame_context(request, 'page')
@@ -105,22 +158,12 @@ def user_homepage(request):
         candidate_answer_ids,
         min(20, len(candidate_answer_ids)),
     )
-    answer_map = {
-        answer.id: answer
-        for answer in Answer.objects.filter(id__in=selected_answer_ids).select_related(
-            'question',
-            'user',
-        ).only(
-            'answer_text', 'created_at', 'updated_at', 'upvotes', 'downvotes',
-            'question__slug', 'question__question_text', 'user__username',
-        )
-    }
-    random_items = [
-        answer_map[answer_id]
-        for answer_id in selected_answer_ids
-        if answer_id in answer_map
-    ]
-    attach_answer_revision_metadata(random_items, current_user=request.user)
+    # Sample only once. A refresh, non-JS login or ordinary visit still gets the full list.
+    remaining = ''
+    if request.user.is_authenticated and request.session.pop('progressive_home', False) and len(selected_answer_ids) > 4:
+        remaining = signing.dumps(selected_answer_ids[4:], salt=f'home-cards:{request.user.pk}')
+        selected_answer_ids = selected_answer_ids[:4]
+    context = _home_card_context(selected_answer_ids, request.user)
 
     if request.user.is_authenticated:
         relationships = QuestionRelationship.objects.filter(user=request.user)
@@ -140,22 +183,9 @@ def user_homepage(request):
     else:
         starting_questions = None
 
-    if random_items:
-        VoteSaveService.annotate_user_votes(random_items, request.user, Answer)
-        saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(random_items, request.user, Answer)
-    else:
-        saved_answer_ids = set()
-        answer_save_dict = {}
-
-    context = {
-        'random_items': random_items,
-        'saved_answer_ids': saved_answer_ids,
-        'answer_save_dict': answer_save_dict,
-        'starting_questions': starting_questions,
-        **left_context,
-    }
+    context.update(left_context, starting_questions=starting_questions, remaining_home_cards=remaining)
     cards_start = time.perf_counter()
-    misses = _attach_homepage_answer_content(random_items)
+    misses = _attach_homepage_answer_content(context['random_items'])
     template_start = time.perf_counter()
     response = render(request, 'core/user_homepage.html', context)
     end = time.perf_counter()
@@ -180,47 +210,8 @@ STATISTICS_TABS = {
 }
 
 
-def _text_statistics(params, *, frequencies):
-    counts = Counter()
-    total_words = total_characters = 0
-    totals = {}
-    for model, field, key in ((Question, 'question_text', 'total_questions'),
-                              (Answer, 'answer_text', 'total_answers')):
-        total = 0
-        for text in model.objects.values_list(field, flat=True).iterator(chunk_size=500):
-            total += 1
-            if text:
-                total_characters += len(text)
-                words = word_tokens(text)
-                total_words += len(words)
-                if frequencies:
-                    counts.update(words)
-        totals[key] = total
-
-    entries = totals['total_questions'] + totals['total_answers']
-    totals.update(
-        total_words=total_words,
-        total_characters=total_characters,
-        avg_words_per_entry=round(total_words / entries, 2) if entries else 0,
-        avg_chars_per_entry=round(total_characters / entries, 2) if entries else 0,
-    )
-    if frequencies:
-        query = normalize_word(params.get('search_word', ''))
-        search_count = counts[query] if query else None
-        raw = params.get('exclude_words', '')
-        excluded = excluded_word_set(raw)
-        for word in excluded:
-            counts.pop(word, None)
-        totals.update(
-            top_words=counts.most_common(10),
-            search_word=query, search_word_count=search_count,
-            exclude_words=', '.join(sorted(excluded)), exclude_words_input=raw,
-        )
-    return totals
-
-
 def _general_statistics(params):
-    totals = _text_statistics(params, frequencies=False)
+    totals = site_text_statistics(params, frequencies=False)
     # A join across both relations multiplies every author's questions by their answers.
     contributors = User.objects.filter(
         Exists(Question.objects.filter(user_id=OuterRef('pk'))) |
@@ -262,7 +253,7 @@ def site_statistics(request):
     if tab == 'visitor-trend':
         context.update(visitor_report(request.GET))
     elif tab == 'word-analysis':
-        context.update(_text_statistics(request.GET, frequencies=True))
+        context.update(site_text_statistics(request.GET, frequencies=True))
     elif tab == 'general':
         context.update(_general_statistics(request.GET))
     elif tab == 'users':

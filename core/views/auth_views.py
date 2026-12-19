@@ -118,6 +118,8 @@ def user_login(request):
             else:
                 request.session.set_expiry(1209600)  # 2 hafta (14 gün)
 
+            if next_url == reverse('user_homepage') and request.POST.get('progressive_home') == '1':
+                request.session['progressive_home'] = True
             return HttpResponseRedirect(next_url)
         else:
             messages.error(request, "Kullanıcı adı veya şifre hatalı.")

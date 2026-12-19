@@ -116,6 +116,21 @@ class AuthenticationSecurityTests(TestCase):
                 first_script = page.xpath('//script')[0]
                 self.assertIn("removeItem('savedPassword')", first_script.text)
 
+    def test_slow_view_log_uses_fixed_names_without_sensitive_inputs(self):
+        from types import SimpleNamespace
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+        from core.middleware import ServerTimingMiddleware
+
+        request = RequestFactory().post('/login/?next=secret-path', {'password': 'secret-value'})
+        request.resolver_match = SimpleNamespace(view_name='login')
+        middleware = ServerTimingMiddleware(lambda _: HttpResponse())
+        with patch('core.middleware.time.perf_counter', side_effect=[1.0, 2.0]), \
+                self.assertLogs('core.middleware', level='INFO') as captured:
+            middleware(request)
+        self.assertIn('Slow view login POST total=1000ms', captured.output[0])
+        self.assertNotIn('secret', captured.output[0])
+
     @patch('core.middleware.SLOW_LOGIN_MS', 0)
     def test_login_phase_timing_only_for_successful_redirects(self):
         with self.assertNoLogs('core.middleware', level='INFO'):

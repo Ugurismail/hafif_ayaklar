@@ -70,7 +70,7 @@ def browser_id(request):
 def finish_navigation(request, response, browser):
     """Issue a signed cookie only on an actual, successful HTML page."""
     match = request.resolver_match
-    if (response.status_code != 200 or response.streaming
+    if (response.status_code != 200 or response.streaming or response.has_header("X-Home-Cards")
             or response.get("Content-Type", "").partition(";")[0].lower() not in ("text/html", "application/xhtml+xml")
             or "attachment" in response.get("Content-Disposition", "").lower()
             or (match and "admin" in match.app_names)):

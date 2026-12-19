@@ -155,6 +155,81 @@ class HomepagePerformanceIntegrationTests(TestCase):
         self.assertIsNotNone(match)
         self.assertLessEqual(int(match.group(1)), 8)
 
+    def test_login_landing_splits_one_sample_and_checks_signed_remainder(self):
+        Answer.objects.bulk_create([
+            Answer(question=self.question, user=self.user, answer_text=f"Ek {i}") for i in range(19)
+        ])
+        response = self.client.post("/login/", {
+            "username": self.user.username, "password": "pass", "progressive_home": "1",
+        })
+        self.assertEqual(response.url, "/")
+        first = self.client.get("/")
+        token = first.context["remaining_home_cards"]
+        self.assertContains(first, "answer random-item-card", count=4)
+        self.assertContains(first, f'data-home-cards="{token}"')
+        more = self.client.get("/", HTTP_X_HOME_CARDS=token, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+        self.assertEqual(more["X-Home-Cards"], "1")
+        self.assertIn("no-store", more["Cache-Control"])
+        self.assertContains(more, "random-item-card", count=16)
+        self.assertContains(more, "Profile Sabitle", count=16)
+        ids = [a.pk for page in (first, more) for a in page.context["random_items"]]
+        self.assertEqual(len(set(ids)), 20)
+        self.assertFalse(self.client.get("/").context["remaining_home_cards"])
+        self.assertEqual(self.client.get("/", HTTP_X_HOME_CARDS=token + "b").status_code, 400)
+        self.client.force_login(User.objects.create_user(username="other-reader"))
+        self.assertEqual(self.client.get("/", HTTP_X_HOME_CARDS=token).status_code, 400)
+        self.client.logout()
+        self.assertEqual(self.client.get("/", HTTP_X_HOME_CARDS=token).status_code, 403)
+
+    def test_deferred_cards_keep_order_user_actions_and_skip_deleted_entries(self):
+        Answer.objects.bulk_create([
+            Answer(question=self.question, user=self.user, answer_text=f"Test {i}") for i in range(7)
+        ])
+        ids = list(Answer.objects.order_by('pk').values_list('pk', flat=True))[::-1]
+        self.client.force_login(self.user)
+        session = self.client.session
+        session["progressive_home"] = True
+        session.save()
+        with patch('core.views.site_views.random.sample', return_value=ids) as choose:
+            first = self.client.get('/')
+            choose.assert_called_once()
+        self.assertEqual([a.pk for a in first.context['random_items']], ids[:4])
+        token = first.context['remaining_home_cards']
+        Answer.objects.filter(pk=ids[5]).delete()
+        Vote.objects.create(user=self.user, content_object=self.answer, value=1)
+        SavedItem.objects.create(user=self.user, content_object=self.answer)
+        with patch('core.visits.record_visit') as visit:
+            response = self.client.get('/', HTTP_X_HOME_CARDS=token, HTTP_USER_AGENT='Mozilla/5.0')
+            visit.assert_not_called()
+        self.assertEqual([a.pk for a in response.context['random_items']], [ids[4], *ids[6:]])
+        self.assertIn(self.answer.pk, response.context['saved_answer_ids'])
+        self.assertContains(response, 'voted-up', count=1)
+        self.assertContains(response, 'bi-bookmark-fill', count=1)
+        self.assertNotContains(response, '<html')
+        with patch("django.core.signing.time.time", return_value=time.time() + 310):
+            self.assertEqual(self.client.get('/', HTTP_X_HOME_CARDS=token).status_code, 400)
+
+    def test_small_login_landing_does_not_request_extra_cards(self):
+        self.client.post('/login/', {
+            'username': self.user.username, 'password': 'pass', 'progressive_home': '1',
+        })
+        first = self.client.get('/')
+        self.assertEqual(len(first.context['random_items']), 1)
+        self.assertFalse(first.context['remaining_home_cards'])
+        self.assertNotIn('progressive_home', self.client.session)
+
+    def test_non_js_login_keeps_whole_homepage_and_other_redirects_stay_unchanged(self):
+        Answer.objects.bulk_create([
+            Answer(question=self.question, user=self.user, answer_text=f"Ek {i}") for i in range(8)
+        ])
+        credentials = dict(username=self.user.username, password="pass")
+        self.client.post("/login/", credentials)
+        self.assertEqual(len(self.client.get("/").context["random_items"]), 9)
+        self.client.logout()
+        response = self.client.post("/login/", dict(credentials, next="/statistics/", progressive_home="1"))
+        self.assertEqual(response.url, "/statistics/")
+        self.assertNotIn("progressive_home", self.client.session)
+
 
 class HomepageCardCacheTests(TestCase):
     @classmethod
