@@ -362,15 +362,44 @@ body.online-chat-open .floating-tools {
 
 @media (max-width: 991.98px) {
     .online-chat-panel {
-        top: 0;
+        /* The mobile navbar (1050) and side panels (2000) must not intercept taps. */
+        z-index: 2001;
+        top: var(--chat-top, 0px);
+        bottom: auto;
         height: 100vh;
+        height: var(--chat-height, 100dvh);
         width: 100vw;
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
         border-top-left-radius: 0;
         border-bottom-left-radius: 0;
     }
 
+    .online-chat-panel .offcanvas-header,
+    .online-chat-header-actions,
+    .online-chat-panel .online-chat-form {
+        flex-shrink: 0;
+    }
+
+    .online-chat-panel .offcanvas-header > :first-child {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
     .online-chat-close-btn {
         display: inline-flex;
+        min-height: 44px;
+    }
+
+    .online-chat-panel .btn-close {
+        width: 44px;
+        height: 44px;
+        box-sizing: border-box;
+    }
+
+    .online-chat-panel .online-chat-form textarea {
+        font-size: max(16px, 1rem);
+        max-height: 25vh;
     }
 
     .floating-tools {
@@ -402,6 +431,7 @@ body.online-chat-open .floating-tools {
 
     .online-chat-form-actions .btn {
         flex: 1 1 0;
+        min-height: 44px;
     }
 
     body.online-chat-open .floating-tools {

@@ -61,7 +61,7 @@ test('a hidden chat stops polling and ignores late replies; returning keeps the 
     const pending = [];
     const timers = new Set();
     const {document, listeners} = load('online_chat.js', elements, {
-        window: {setInterval(cb) { timers.add(cb); return cb; }, clearInterval: cb => timers.delete(cb),
+        window: {addEventListener() {}, setInterval(cb) { timers.add(cb); return cb; }, clearInterval: cb => timers.delete(cb),
             setTimeout() {}, clearTimeout() {}},
         localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
         bootstrap: {Offcanvas: {getOrCreateInstance: () => ({})}},
@@ -88,6 +88,65 @@ test('a hidden chat stops polling and ignores late replies; returning keeps the 
     panelEvents['hidden.bs.offcanvas']();
     assert.equal(timers.size, 0);
     assert.ok(pending[1].signal.aborted);
+});
+
+test('full-screen chat stays closed on mobile navigation and fits the keyboard without losing drafts', () => {
+    const events = {}, viewportEvents = {}, properties = {};
+    const storage = new Map([['onlineChatPanelOpen', '1'], ['onlineChatDraft', 'Taslak']]);
+    const viewport = {
+        scale: 1, height: 844, offsetTop: 0,
+        addEventListener(name, callback) { viewportEvents[name] = callback; },
+        removeEventListener(name, callback) {
+            assert.equal(viewportEvents[name], callback);
+            delete viewportEvents[name];
+        },
+    };
+    const panel = {
+        addEventListener(name, callback) { events[name] = callback; },
+        style: {
+            setProperty(key, value) { properties[key] = value; },
+            removeProperty(key) { delete properties[key]; },
+        },
+    };
+    let shown = 0, hidden = 0;
+    function init(innerWidth) {
+        const el = () => ({style: {}, setAttribute() {}, addEventListener() {}});
+        const input = el();
+        const {document, listeners} = load('online_chat.js', {
+            onlineChatPanel: panel, onlineChatInput: input, onlineChatMessages: el(),
+            onlineChatUsers: el(), onlineChatForm: el(), onlineChatMeta: el(), onlineChatCount: el(),
+        }, {
+            window: {innerWidth, visualViewport: viewport, clearInterval() {},
+                addEventListener(name, callback) { events[name] = callback; }},
+            localStorage: {getItem: key => storage.get(key), setItem: (k, v) => storage.set(k, v),
+                removeItem: key => storage.delete(key)},
+            bootstrap: {Offcanvas: {getOrCreateInstance: () => ({
+                show() { shown++; }, hide() { hidden++; },
+            })}},
+        });
+        document.hidden = true; // Keep polling out of this test.
+        document.body = {classList: {add() {}, remove() {}}};
+        listeners.DOMContentLoaded[0]();
+        assert.equal(input.value, 'Taslak');
+    }
+    init(390);
+    assert.equal(shown, 0);
+    assert.equal(storage.has('onlineChatPanelOpen'), false);
+    events['show.bs.offcanvas']();
+    events['shown.bs.offcanvas']();
+    assert.equal(storage.has('onlineChatPanelOpen'), false);
+    viewport.height = 340;
+    viewportEvents.resize();
+    viewport.offsetTop = 70;
+    viewportEvents.scroll();
+    assert.deepEqual(properties, {'--chat-top': '70px', '--chat-height': '340px'});
+    events.pageshow({persisted: true});
+    assert.equal(hidden, 1);
+    events['hidden.bs.offcanvas']();
+    assert.deepEqual(viewportEvents, {});
+    storage.set('onlineChatPanelOpen', '1');
+    init(1280);
+    assert.equal(shown, 1);
 });
 
 test('a competing visible tab uses the shared badge counts, with a fallback poll', async () => {
