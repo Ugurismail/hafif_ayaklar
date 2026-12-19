@@ -182,6 +182,15 @@ else:
 
 
 
+# Keep all previous algorithms so Django can upgrade existing passwords on login.
+PASSWORD_HASHERS = [
+    'core.hashers.SiteArgon2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+    'django.contrib.auth.hashers.ScryptPasswordHasher',
+]
+
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
 
