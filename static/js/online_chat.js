@@ -247,14 +247,36 @@ document.addEventListener('DOMContentLoaded', function () {
         state.pollTimer = window.setInterval(() => fetchChat(true, true), 5000);
     }
 
+    const mobile = () => window.innerWidth < 992;
+    const viewport = window.visualViewport;
+
+    function fitChatToViewport() {
+        // The on-screen keyboard can shrink and shift the visible area independently of 100dvh.
+        if (mobile() && viewport && viewport.scale === 1) {
+            panelEl.style.setProperty('--chat-top', viewport.offsetTop + 'px');
+            panelEl.style.setProperty('--chat-height', viewport.height + 'px');
+        } else {
+            panelEl.style.removeProperty('--chat-top');
+            panelEl.style.removeProperty('--chat-height');
+        }
+    }
+
+    panelEl.addEventListener('show.bs.offcanvas', function () {
+        fitChatToViewport();
+        viewport?.addEventListener('resize', fitChatToViewport);
+        viewport?.addEventListener('scroll', fitChatToViewport);
+    });
+
     panelEl.addEventListener('shown.bs.offcanvas', function () {
         state.panelOpen = true;
         document.body.classList.add('online-chat-open');
-        localStorage.setItem(panelStateKey, '1');
+        if (!mobile()) localStorage.setItem(panelStateKey, '1');
         resumePolling(false);
     });
 
     panelEl.addEventListener('hidden.bs.offcanvas', function () {
+        viewport?.removeEventListener('resize', fitChatToViewport);
+        viewport?.removeEventListener('scroll', fitChatToViewport);
         state.panelOpen = false;
         document.body.classList.remove('online-chat-open');
         localStorage.removeItem(panelStateKey);
@@ -282,7 +304,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     setUnreadCount(state.unreadCount);
 
-    if (localStorage.getItem(panelStateKey) === '1') {
+    // A full-screen chat must never follow the reader to a new mobile page.
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted && mobile() && state.panelOpen) panel.hide();
+    });
+    if (mobile()) {
+        localStorage.removeItem(panelStateKey);
+    } else if (localStorage.getItem(panelStateKey) === '1') {
         panel.show();
     }
 });
