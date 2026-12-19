@@ -49,11 +49,24 @@ class PDFExportError(Exception):
     pass
 
 
+# These faces have outlines in the bundled DejaVu Sans. Some platforms otherwise
+# embed color bitmaps which PDFium cannot read as text. Preserve explicit emoji
+# presentation and joined sequences.
+_TEXT_FACES = re.compile(
+    r'(?<!\u200d)[\U0001f600-\U0001f623\U0001f625-\U0001f62b\U0001f62d-\U0001f640\U0001f643]'
+    r'(?![\ufe0e\ufe0f\u200d\U0001f3fb-\U0001f3ff])'
+)
+
+
+def _note_html(text):
+    return escape(_TEXT_FACES.sub(r'\g<0>' + '\ufe0e', text))
+
+
 def _normalize_note_text(text):
     # Discretionary hyphens, zero-width spaces and bidi controls have no glyph
     # in extracted PDF text. Ignore them for comparison, not in the document.
     return ''.join(c for c in unicodedata.normalize('NFKC', text)
-                   if not c.isspace() and unicodedata.category(c) != 'Cf')
+                   if not c.isspace() and c != '\ufe0e' and unicodedata.category(c) != 'Cf')
 
 
 def _safe_link(url):
@@ -189,7 +202,7 @@ class _WordProjection:
                 if note_id in self.endnote_ids:
                     pieces.append(f'<sup id="note-call-{note_id}" class="endnote-call"><a href="#note-body-{note_id}">[{note_id}]</a></sup>')
                 else:
-                    pieces.append(f'<span id="note-call-{note_id}"><span class="footnote" data-note-id="{note_id}" data-note-mark="{escape(mark, quote=True)}">{escape(text)}</span></span>')
+                    pieces.append(f'<span id="note-call-{note_id}"><span class="footnote" data-note-id="{note_id}" data-note-mark="{escape(mark, quote=True)}">{_note_html(text)}</span></span>')
         text = ''.join(pieces)
         properties = run.find(qn('w:rPr'))
         if properties is None:
@@ -274,7 +287,7 @@ class _WordProjection:
             for note_id, text in self.notes.items():
                 if note_id not in self.endnote_ids:
                     continue
-                fragments = split_inline_html(escape(text))
+                fragments = split_inline_html(_note_html(text))
                 for index, fragment in enumerate(fragments):
                     anchor = f'id="note-body-{note_id}"' if not index else ''
                     label = f'<a class="note-backlink" href="#note-call-{note_id}">[{note_id}]</a> ' if not index else ''
@@ -395,8 +408,9 @@ def _missing_notes_in_pages(page_texts, notes):
         # Our only page footer is the page counter, emitted last. Exclude it
         # so a note continuing on the next page can still match as a whole.
         text = re.sub(r'\n' + str(number) + r'\s*$', '', text or '')
-        pages.append(text)
-    text = _normalize_note_text('\n'.join(pages))
+        # Normalize one page at a time to bound temporary character lists.
+        pages.append(_normalize_note_text(text))
+    text = ''.join(pages)
     return {key for key, note in notes.items() if _normalize_note_text(note) not in text}
 
 

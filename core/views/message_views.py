@@ -12,7 +12,7 @@ Message-related views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Case, Count, F, Max, OuterRef, Q, Subquery, When
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -24,50 +24,52 @@ from ..forms import MessageForm
 from ..left_frame import left_frame_context
 
 
+def _conversation_page(user, page_number):
+    # Aggregate both directions before pagination. Never load bodies for off-page threads.
+    threads = (
+        Message.objects.filter(Q(sender=user) | Q(recipient=user))
+        .exclude(sender=user, recipient=user)
+        .values(peer_id=Case(When(sender=user, then=F('recipient_id')), default=F('sender_id')))
+        .annotate(
+            last_message_time=Max('timestamp'),
+            unread_count=Count('pk', filter=Q(recipient=user, is_read=False)),
+        )
+        .order_by('-last_message_time', 'peer_id')
+    )
+    page = Paginator(threads, 20).get_page(page_number)
+    rows = list(page.object_list)
+    # A timestamp alone cannot identify the newest message when two are tied.
+    latest = Message.objects.filter(
+        Q(sender=user, recipient_id=OuterRef('pk')) |
+        Q(recipient=user, sender_id=OuterRef('pk'))
+    ).order_by('-timestamp', '-pk')
+    peers = User.objects.select_related('userprofile').only(
+        'username', 'userprofile__photo', 'userprofile__user_id',
+    ).annotate(latest_id=Subquery(latest.values('pk')[:1])).in_bulk(
+        [row['peer_id'] for row in rows]
+    )
+    previews = Message.objects.filter(Q(sender=user) | Q(recipient=user)).only(
+        'sender_id', 'body', 'timestamp',
+    ).in_bulk([peer.latest_id for peer in peers.values() if peer.latest_id is not None])
+    conversations = []
+    for row in rows:
+        peer = peers.get(row['peer_id'])
+        if peer is None or peer.latest_id not in previews:
+            continue  # Deleted between the grouped query and the page fetch.
+        conversations.append({
+            'user': peer,
+            'latest_message': previews[peer.latest_id],
+            'unread_count': row['unread_count'],
+            'last_message_time': row['last_message_time'],
+        })
+    page.object_list = conversations
+    return page
+
+
 @login_required
 @cache_control(no_cache=True, must_revalidate=True, no_store=True)
 def message_list(request):
-    messages = Message.objects.filter(
-        Q(sender=request.user) | Q(recipient=request.user)
-    ).select_related('sender', 'recipient')
-
-    # En yeni mesajı her kullanıcı için birleştir
-    # Sadece diğer kullanıcı id'lerini çek
-    user_ids = set(messages.values_list('sender', flat=True)) | set(messages.values_list('recipient', flat=True))
-    user_ids.discard(request.user.id)
-    other_users = User.objects.filter(id__in=user_ids)
-
-    conversation_list = []
-    for other_user in other_users:
-        messages_with_user = messages.filter(
-            Q(sender=other_user, recipient=request.user) |
-            Q(sender=request.user, recipient=other_user)
-        ).order_by('-timestamp', '-pk')
-
-        unread_count = messages_with_user.filter(
-            sender=other_user,
-            recipient=request.user,
-            is_read=False
-        ).count()
-
-        # En son mesajın zamanını al (sıralama için)
-        last_message = messages_with_user.first()
-        last_message_time = last_message.timestamp if last_message else None
-
-        conversation_list.append({
-            'user': other_user,
-            'user_messages': messages_with_user,
-            'unread_count': unread_count,
-            'last_message_time': last_message_time,
-        })
-
-    # En son mesaja göre sırala (en yeni en üstte)
-    conversation_list.sort(key=lambda x: x['last_message_time'] if x['last_message_time'] else timezone.datetime.min.replace(tzinfo=timezone.utc), reverse=True)
-
-    # Pagination: 20 konuşma per page
-    paginator = Paginator(conversation_list, 20)
-    page_number = request.GET.get('message_page', 1)
-    page_obj = paginator.get_page(page_number)
+    page_obj = _conversation_page(request.user, request.GET.get('message_page', 1))
 
     context = {
         'page_obj': page_obj,
@@ -86,7 +88,7 @@ def message_detail(request, username):
     conversation_messages = Message.objects.filter(
         Q(sender=request.user, recipient=other_user) |
         Q(sender=other_user, recipient=request.user)
-    ).order_by('timestamp', 'pk')
+    ).only('sender_id', 'body', 'timestamp').order_by('timestamp', 'pk')
 
     if request.method == 'POST':
         body = request.POST.get('body', '').strip()
@@ -122,8 +124,6 @@ def message_detail(request, username):
             timestamp=timezone.now(),
             is_read=False
         )
-        # Diğer kullanıcının mesajlarını okunmuş olarak işaretlemek isteğe bağlıdır
-        Message.objects.filter(sender=other_user, recipient=request.user).update(is_read=True)
         return redirect('message_detail', username=username)
     context = {
         'other_user': other_user,

@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -9,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Answer, Hashtag, HashtagUsage, OnlineChatMessage, Question, UserProfile
-from .views.online_chat_views import _advance_read_time
+from .views.online_chat_views import _advance_read_time, cleanup_old_online_chat_messages
 
 
 class SearchPageTests(TestCase):
@@ -81,6 +82,19 @@ class SearchPageTests(TestCase):
         self.assertEqual([r['id'] for r in rows], [self.entries[1].pk, self.entries[2].pk])
         self.assertFalse(self.client.get(self.more, {'date_from': 'invalid'}).json()['results'])
 
+    def test_more_questions_count_only_related_entries_including_empty_topics(self):
+        empty = Question.objects.create(user=self.owner, question_text="Henüz boş")
+        Question.objects.update(created_at=timezone.now())
+        url = reverse('load_more_questions')
+        first = self.client.get(url, {'limit': 1}).json()
+        self.assertEqual(first['questions'], [{'slug': empty.slug, 'text': empty.question_text, 'answers_count': 0}])
+        self.assertEqual(first['total'], 3)
+        rest = self.client.get(url, {'offset': first['next_offset']}).json()
+        self.assertFalse(rest['has_more'])
+        self.assertEqual([q['slug'] for q in rest['questions']], [self.second.slug, self.topic.slug])
+        for row in rest['questions']:
+            self.assertEqual(row['answers_count'], Answer.objects.filter(question__slug=row['slug']).count())
+
     def test_only_visible_cards_are_loaded_with_their_relations(self):
         with CaptureQueriesContext(connection) as queries:
             data = self.client.get(self.more, {'offset': 3}).json()
@@ -145,3 +159,15 @@ class ChatPollingTests(TestCase):
         _advance_read_time(self.profile, msg.created_at)
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.online_chat_last_read_at, newer)
+
+    def test_cleanup_retries_after_failure_and_runs_once_per_cache_interval(self):
+        now = timezone.now()
+        old = OnlineChatMessage.objects.create(user=self.viewer, body="expired")
+        OnlineChatMessage.objects.filter(pk=old.pk).update(created_at=now - timedelta(days=8))
+        with patch.object(OnlineChatMessage.objects, 'filter', side_effect=RuntimeError('db busy')):
+            with self.assertRaises(RuntimeError):
+                cleanup_old_online_chat_messages(now)
+        cleanup_old_online_chat_messages(now)
+        self.assertFalse(OnlineChatMessage.objects.filter(pk=old.pk).exists())
+        with self.assertNumQueries(0):
+            cleanup_old_online_chat_messages(now)

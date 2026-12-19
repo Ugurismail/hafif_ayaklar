@@ -4,7 +4,8 @@ from datetime import date, datetime, time, timedelta
 
 from django.contrib.auth.models import User
 from django.core.paginator import EmptyPage, PageNotAnInteger, Paginator
-from django.db.models import Count, Value
+from django.db.models import Count, OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
@@ -104,9 +105,13 @@ def load_more_questions(request):
     offset = int(request.GET.get('offset', 0))
     limit = int(request.GET.get('limit', 20))
 
-    questions = Question.objects.select_related('user').annotate(
-        answers_count=Count('answers')
-    ).order_by('-created_at')[offset:offset + limit]
+    # Count via the indexed foreign key instead of joining all entries before LIMIT.
+    counts = Answer.objects.filter(question_id=OuterRef('pk')).order_by().values(
+        'question_id'
+    ).annotate(total=Count('pk')).values('total')
+    questions = Question.objects.only('slug', 'question_text').annotate(
+        answers_count=Coalesce(Subquery(counts), 0),
+    ).order_by('-created_at', '-pk')[offset:offset + limit]
 
     total_questions = Question.objects.count()
     has_more = (offset + limit) < total_questions
@@ -210,10 +215,14 @@ def _search_keys(request):
 
 def _result_cards(keys):
     rows = list(keys)
-    questions = Question.objects.select_related('user').in_bulk(
+    questions = Question.objects.select_related('user').only(
+        'question_text', 'slug', 'created_at', 'user__username',
+    ).in_bulk(
         [row['id'] for row in rows if row['kind'] == 0]
     )
-    answers = Answer.objects.select_related('user', 'question').in_bulk(
+    answers = Answer.objects.select_related('user', 'question').only(
+        'answer_text', 'created_at', 'user__username', 'question__slug', 'question__question_text',
+    ).in_bulk(
         [row['id'] for row in rows if row['kind'] == 1]
     )
     cards = []
@@ -274,7 +283,9 @@ def search(request):
     page_obj.object_list = _result_cards(page_obj.object_list)
 
     users_page_number = request.GET.get('users_page', 1)
-    users_paginator = Paginator(users_found.select_related('userprofile').order_by('username'), 10)
+    users_paginator = Paginator(
+        users_found.select_related('userprofile').only('username', 'userprofile__photo').order_by('username'), 10,
+    )
     try:
         users_paginated = users_paginator.page(users_page_number)
     except (PageNotAnInteger, EmptyPage):

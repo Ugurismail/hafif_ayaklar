@@ -172,6 +172,12 @@ if DATABASE_URL:
         'default': dj_database_url.parse(DATABASE_URL, conn_max_age=60)
     }
     DATABASES['default']['CONN_HEALTH_CHECKS'] = True
+    if DATABASES['default']['ENGINE'] == 'django.db.backends.mysql':
+        # Keep the server's other SQL modes and any explicit connection initializer.
+        DATABASES['default'].setdefault('OPTIONS', {}).setdefault(
+            'init_command',
+            "SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES')",
+        )
 else:
     DATABASES = {
         'default': {

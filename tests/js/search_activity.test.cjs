@@ -188,3 +188,46 @@ test('a competing visible tab uses the shared badge counts, with a fallback poll
     assert.equal(channel.sent.notification_count, 6);
     assert.equal(badge.textContent, '6');
 });
+
+test('message polling stays at 5 seconds while roster refreshes are less frequent', async () => {
+    const events = {};
+    const el = () => ({style: {}, setAttribute() {}, addEventListener() {}, querySelector: () => null});
+    const users = el();
+    let now = 0, poll;
+    const urls = [];
+    const {document, listeners} = load('online_chat.js', {
+        onlineChatPanel: {addEventListener(name, cb) { events[name] = cb; }},
+        onlineChatUsers: users, onlineChatForm: el(), onlineChatMessages: {...el(), children: []},
+        onlineChatMeta: el(), onlineChatInput: el(), onlineChatCount: el(),
+    }, {
+        Date: {now: () => now},
+        window: {
+            addEventListener() {}, setTimeout() {}, clearTimeout() {}, clearInterval() {},
+            setInterval(cb, ms) { assert.equal(ms, 5000); poll = cb; return 1; },
+        },
+        localStorage: {getItem: () => null, setItem() {}, removeItem() {}},
+        bootstrap: {Offcanvas: {getOrCreateInstance: () => ({})}},
+        fetch: async url => {
+            urls.push(url);
+            const data = {messages: []};
+            if (!url.includes('roster=0')) data.online_users = [{username: 'Güncel' + now}];
+            return {ok: true, json: async () => data};
+        },
+    });
+    document.body = {classList: {add() {}, remove() {}}};
+    listeners.DOMContentLoaded[0]();
+    events['shown.bs.offcanvas']();
+    await flush();
+    for (now = 5000; now < 60000; now += 5000) {
+        await poll();
+        assert.ok(users.innerHTML.includes('Güncel' + (now - now % 25000)));
+    }
+    assert.equal(urls.length, 12);
+    assert.equal(urls.filter(url => !url.includes('roster=0')).length, 3);
+    document.hidden = true;
+    listeners.visibilitychange[0]();
+    document.hidden = false;
+    listeners.visibilitychange[0]();
+    await flush();
+    assert.ok(users.innerHTML.includes('Güncel60000'));
+});

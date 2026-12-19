@@ -8,7 +8,7 @@ from PIL import Image
 from weasyprint import HTML
 
 from .paper_export import _configure_document, _patch_footnotes
-from .paper_pdf import ASSET_ROOT, _WordProjection, _missing_note_ids, _render_pdf
+from .paper_pdf import ASSET_ROOT, _WordProjection, _note_html, _missing_note_ids, _render_pdf
 from .test_pdf_notes import document_with_notes
 
 
@@ -22,6 +22,18 @@ class PdfSpeedTests(SimpleTestCase):
     def test_complete_notes_do_not_need_the_python_fallback_reader(self):
         with patch('pypdf.PdfReader', side_effect=AssertionError('Slow reader was used')):
             self.assertEqual(_missing_note_ids(self.pdf, self.notes), set())
+
+    def test_emoji_in_middle_is_verified_and_cannot_be_substituted(self):
+        notes = {'1': 'Önce 😀 sonra 🙃 Türkçe.'}
+        pdf = _render_pdf(document_with_notes(notes))
+        with patch('pypdf.PdfReader', side_effect=AssertionError('Slow reader was used')):
+            self.assertEqual(_missing_note_ids(pdf, notes), set())
+        for changed in ('Önce sonra 🙃 Türkçe.', 'Önce 😀 sonra 😁 Türkçe.'):
+            self.assertEqual(_missing_note_ids(pdf, {'1': changed}), {'1'})
+
+    def test_note_markup_preserves_explicit_presentation_and_joiners(self):
+        explicit = '😀\ufe0f 😀\ufe0e 😶\u200d🌫️ 🐻\u200d❄️'
+        self.assertEqual(_note_html(explicit + '<&'), explicit + '&lt;&amp;')
 
     def test_missing_native_package_and_native_read_failure_preserve_downloads(self):
         for error in (ImportError('missing package'), RuntimeError('native reader failed')):

@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const rosterRefreshMs = 25000;
     const panelStateKey = 'onlineChatPanelOpen';
     const draftStateKey = 'onlineChatDraft';
     const unreadCountKey = 'onlineChatUnreadCount';
@@ -22,6 +23,7 @@ document.addEventListener('DOMContentLoaded', function () {
         lastMessageId: Number(localStorage.getItem(lastMessageIdKey) || 0) || null,
         unreadCount: Number(localStorage.getItem(unreadCountKey) || 0) || 0,
         pollTimer: null,
+        rosterDue: 0,
         panelOpen: false,
         request: null,
     };
@@ -131,6 +133,9 @@ document.addEventListener('DOMContentLoaded', function () {
         if (options.markRead) {
             params.set('mark_read', '1');
         }
+        if (options.append && Date.now() < state.rosterDue) {
+            params.set('roster', '0');
+        }
         const query = params.toString();
         return '/online-chat/messages/' + (query ? `?${query}` : '');
     }
@@ -182,7 +187,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             const data = await response.json();
             if (controller.signal.aborted || document.hidden || !state.panelOpen) return;
-            renderUsers(data.online_users || []);
+            if (Array.isArray(data.online_users)) {
+                renderUsers(data.online_users);
+                state.rosterDue = Date.now() + rosterRefreshMs;
+            }
             setMessages(data.messages || [], append);
             setUnreadCount(Number(data.unread_count || 0));
         } catch (error) {
@@ -237,6 +245,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function pausePolling() {
         window.clearInterval(state.pollTimer);
         state.pollTimer = null;
+        state.rosterDue = 0;
         state.request?.abort();
         state.request = null;
     }

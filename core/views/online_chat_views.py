@@ -26,12 +26,13 @@ CHAT_CLEANUP_CACHE_KEY = 'online_chat_last_cleanup'
 
 
 def cleanup_old_online_chat_messages(now):
-    if cache.get(CHAT_CLEANUP_CACHE_KEY):
+    if not cache.add(CHAT_CLEANUP_CACHE_KEY, True, int(CHAT_CLEANUP_INTERVAL.total_seconds())):
         return
-    OnlineChatMessage.objects.filter(
-        created_at__lt=now - CHAT_RETENTION_WINDOW,
-    ).delete()
-    cache.set(CHAT_CLEANUP_CACHE_KEY, True, int(CHAT_CLEANUP_INTERVAL.total_seconds()))
+    try:
+        OnlineChatMessage.objects.filter(created_at__lt=now - CHAT_RETENTION_WINDOW).delete()
+    except Exception:
+        cache.delete(CHAT_CLEANUP_CACHE_KEY)
+        raise
 
 
 def _advance_read_time(profile, timestamp):
@@ -59,7 +60,9 @@ def online_chat_unread_count_for_user(profile, user, now):
 @login_required
 def online_chat_unread_count(request):
     now = timezone.now()
-    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    profile, _ = UserProfile.objects.only(
+        'user_id', 'online_chat_last_read_at',
+    ).get_or_create(user=request.user)
     return JsonResponse({
         'unread_count': online_chat_unread_count_for_user(profile, request.user, now),
     })
@@ -70,7 +73,9 @@ def online_chat_unread_count(request):
 def online_chat_messages(request):
     now = timezone.now()
     cleanup_old_online_chat_messages(now)
-    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    profile, _ = UserProfile.objects.only(
+        'user_id', 'online_chat_last_read_at',
+    ).get_or_create(user=request.user)
 
     def serialize_message(message):
         profile = getattr(message.user, 'userprofile', None)
@@ -124,11 +129,6 @@ def online_chat_messages(request):
         messages = list(history.order_by('-id')[:RECENT_MESSAGES_LIMIT])
         messages.reverse()
 
-    online_profiles = (
-        UserProfile.objects.filter(last_seen__gte=now - ONLINE_WINDOW)
-        .select_related('user').only('last_seen', 'photo', 'user__username')
-        .order_by('-last_seen', 'user__username')
-    )
     mark_read = request.GET.get('mark_read') == '1'
     unread_count = 0 if mark_read else online_chat_unread_count_for_user(profile, request.user, now)
     if mark_read and messages:
@@ -136,9 +136,17 @@ def online_chat_messages(request):
     elif mark_read and not profile.online_chat_last_read_at:
         _advance_read_time(profile, now)
 
-    return JsonResponse({
+    payload = {
         'messages': [serialize_message(message) for message in messages],
-        'online_users': [serialize_online_user(profile) for profile in online_profiles],
-        'online_count': online_profiles.count(),
         'unread_count': unread_count,
-    })
+    }
+    # Older clients expect the roster on every GET. New clients opt out between refreshes.
+    if request.GET.get('roster') != '0':
+        online_profiles = (
+            UserProfile.objects.filter(last_seen__gte=now - ONLINE_WINDOW)
+            .select_related('user').only('last_seen', 'photo', 'user__username')
+            .order_by('-last_seen', 'user__username')
+        )
+        payload['online_users'] = [serialize_online_user(profile) for profile in online_profiles]
+        payload['online_count'] = len(payload['online_users'])
+    return JsonResponse(payload)

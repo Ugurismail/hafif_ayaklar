@@ -280,7 +280,7 @@ class ContentQuerySet(models.QuerySet):
 class Question(models.Model):
     objects = ContentQuerySet.as_manager()
     question_text = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=300, unique=True, blank=True)  # SEO-friendly URL
+    slug = models.SlugField(max_length=255, unique=True, blank=True)  # SEO-friendly URL
     subquestions = models.ManyToManyField('self', symmetrical=False, related_name='parent_questions', blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -323,7 +323,9 @@ class Question(models.Model):
             # Eğer slug zaten varsa sonuna unique ID ekle
             counter = 1
             while Question.objects.filter(slug=self.slug).exclude(pk=self.pk).exists():
-                self.slug = f"{base_slug}-{counter}"
+                suffix = f"-{counter}"
+                room = self._meta.get_field("slug").max_length - len(suffix)
+                self.slug = base_slug[:room] + suffix
                 counter += 1
         super().save(*args, **kwargs)
 

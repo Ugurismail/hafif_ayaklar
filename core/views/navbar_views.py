@@ -25,34 +25,22 @@ def _status_response(user, data):
 @never_cache
 def navbar_status(request):
     cache_key = f'navbar-status:{request.user.id}'
-    cached_status = cache.get(cache_key)
-    if cached_status is not None:
-        notification_count = Notification.objects.filter(recipient=request.user, is_read=False).count()
-        message_count = Message.objects.filter(recipient=request.user, is_read=False).count()
-        return _status_response(request.user, {
-            **cached_status, 'notification_count': notification_count, 'message_count': message_count,
-        })
+    # Only the chat count tolerates a short delay. Private messages and
+    # notifications must remain current even when another worker wrote them.
+    cached = cache.get(cache_key)
+    if cached is None:
+        now = timezone.now()
+        reminder_check_key = f'habit-reminder-check:{request.user.id}'
+        if cache.add(reminder_check_key, True, HABIT_REMINDER_CHECK_SECONDS):
+            materialize_due_habit_reminders(request.user, now)
+        profile, _ = UserProfile.objects.only(
+            'user_id', 'online_chat_last_read_at',
+        ).get_or_create(user=request.user)
+        cached = {'online_chat_count': online_chat_unread_count_for_user(profile, request.user, now)}
+        cache.set(cache_key, cached, NAVBAR_STATUS_CACHE_SECONDS)
 
-    profile, _ = UserProfile.objects.get_or_create(user=request.user)
-    now = timezone.now()
-    reminder_check_key = f'habit-reminder-check:{request.user.id}'
-    if cache.add(reminder_check_key, True, HABIT_REMINDER_CHECK_SECONDS):
-        materialize_due_habit_reminders(request.user, now)
-
-    status = {
-        'notification_count': Notification.objects.filter(
-            recipient=request.user,
-            is_read=False,
-        ).count(),
-        'message_count': Message.objects.filter(
-            recipient=request.user,
-            is_read=False,
-        ).count(),
-        'online_chat_count': online_chat_unread_count_for_user(
-            profile,
-            request.user,
-            now,
-        ),
-    }
-    cache.set(cache_key, status, NAVBAR_STATUS_CACHE_SECONDS)
-    return _status_response(request.user, status)
+    return _status_response(request.user, {
+        'online_chat_count': cached['online_chat_count'],
+        'notification_count': Notification.objects.filter(recipient=request.user, is_read=False).count(),
+        'message_count': Message.objects.filter(recipient=request.user, is_read=False).count(),
+    })

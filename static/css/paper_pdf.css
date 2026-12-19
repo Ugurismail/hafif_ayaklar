@@ -58,3 +58,9 @@ hr { border: 0; border-top: 0.5pt solid #b7b7b7; margin: 4pt 0 8pt; }
 .endnote { font: 10pt/1.2 'Paper Garamond', 'Paper Symbols', serif; text-indent: 0; text-align: left; hyphens: none; }
 .endnote-call { font-size: 8pt; line-height: 0; }
 .endnote-call a, .note-backlink { color: #000; text-decoration: none; }
+
+/* Pango requests the emoji family even for text presentation in a note. */
+@font-face {
+    font-family: 'emoji';
+    src: url('https://paper.invalid/DejaVuSans.ttf');
+}

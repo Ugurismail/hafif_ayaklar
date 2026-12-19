@@ -16,15 +16,15 @@
                 <!-- Mesajlar Alanı -->
                 <div class="chat-messages flex-grow-1" id="chat-container">
                     {% for message in conversation_messages %}
-                        <div class="message-item mb-3 {% if message.sender == request.user %}sent{% else %}received{% endif %}">
-                            {% if message.sender != request.user %}
+                        <div class="message-item mb-3 {% if message.sender_id == request.user.pk %}sent{% else %}received{% endif %}">
+                            {% if message.sender_id != request.user.pk %}
                                 {% if other_user.userprofile.photo %}
                                     <img src="{{ other_user.userprofile.photo.url }}" alt="{{ other_user.username }}" class="user-photo">
                                 {% else %}
                                     <img src="{% static 'imgs/default_profile.jpg' %}" alt="{{ other_user.username }}" class="user-photo">
                                 {% endif %}
                             {% endif %}
-                            {% if message.sender == request.user %}
+                            {% if message.sender_id == request.user.pk %}
                                 <div class="sent-message">
                                     <p class="mb-0">{{ message.body|message_links }}</p>
                                     <small>{{ message.timestamp|date:"d M Y H:i" }}</small>
