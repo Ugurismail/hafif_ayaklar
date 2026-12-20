@@ -74,7 +74,7 @@ class ServerTimingMiddleware:
         )
         if response.status_code == 302 and hasattr(request, 'login_phases'):
             # These five elapsed intervals partition app time. CPU and SQL overlap them.
-            auth_start, auth_end, session_end, auth_cpu = request.login_phases
+            auth_start, auth_end, session_end, auth_cpu, password_times = request.login_phases
             limit = getattr(request, 'login_limit_seconds', 0)
             phases = {
                 'pre': max(0, auth_start - started_at - limit),
@@ -88,7 +88,11 @@ class ServerTimingMiddleware:
             detail = ', '.join(f'login-{name};dur={seconds * 1000:.1f}' for name, seconds in phases.items())
             response['Server-Timing'] += ', ' + detail
             if total_ms >= SLOW_LOGIN_MS:
-                logger.info('Slow login app=%.1fms db=%.1fms queries=%d %s', total_ms, database_ms, query_count, detail)
+                # Keep password work (including one-time upgrades) out of client headers.
+                work = ', '.join(f'login-{name};dur={seconds * 1000:.1f}'
+                                 for name, seconds in password_times.items())
+                logger.info('Slow login app=%.1fms db=%.1fms queries=%d %s', total_ms, database_ms,
+                            query_count, ', '.join(filter(None, (detail, work))))
         return response
 
 

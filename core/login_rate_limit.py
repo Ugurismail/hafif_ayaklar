@@ -160,6 +160,17 @@ def _proxy_check(request):
 
 
 class LoginRateLimitMiddleware(MiddlewareMixin):
+    def __init__(self, get_response):
+        super().__init__(get_response)
+        # Load the required native backend once per web worker, before its first login.
+        # Management commands (including the PDF subprocess) skip middleware setup.
+        if settings.IS_HOSTED:
+            try:
+                import argon2  # noqa: F401
+            except (ImportError, OSError):
+                # The deploy check reports this as core.E014. Do not change hashers.
+                logger.error('Password backend preload failed (core.E014).')
+
     def process_view(self, request, view_func, view_args, view_kwargs):
         if request.resolver_match.view_name not in ('login', 'admin:login'):
             return None

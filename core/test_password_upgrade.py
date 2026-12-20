@@ -22,9 +22,18 @@ class PasswordUpgradeTests(TestCase):
             "username": self.user.username, "password": password,
         })
 
+    @patch('core.middleware.SLOW_LOGIN_MS', 0)
     def test_legacy_upgrades_once_and_session_is_valid(self):
         for attempt in range(2):
-            response = self.submit(self.password)
+            with self.assertLogs('core.middleware', level='INFO') as logs:
+                response = self.submit(self.password)
+            line = next(line for line in logs.output if 'Slow login app=' in line)
+            self.assertEqual(line.count('login-verify;dur='), 1)
+            self.assertEqual(line.count('login-encode;dur='), int(attempt == 0))
+            for metric in ('login-verify', 'login-encode'):
+                self.assertNotIn(metric, response['Server-Timing'])
+            for private in (self.password, self.user.username, self.old):
+                self.assertNotIn(private, line)
             self.assertEqual(response.status_code, 302)
             self.assertIn("login-auth;dur=", response["Server-Timing"])
             self.user.refresh_from_db()

@@ -21,6 +21,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
+from ..hashers import measure_password_work
 from ..models import Invitation, UserProfile
 from ..forms import SignupForm, LoginForm, InvitationForm
 from ..invitations import issue_invitation
@@ -103,14 +104,16 @@ def user_login(request):
         form = LoginForm(request, data=request.POST)
         auth_start = time.perf_counter()
         auth_cpu = time.thread_time()
-        if form.is_valid():
+        with measure_password_work() as password_times:
+            valid = form.is_valid()
+        if valid:
             auth_cpu = time.thread_time() - auth_cpu
             auth_end = time.perf_counter()
             user = form.get_user()
 
             login(request, user)
             # Record timings only after successful login. No account or form values.
-            request.login_phases = (auth_start, auth_end, time.perf_counter(), auth_cpu)
+            request.login_phases = (auth_start, auth_end, time.perf_counter(), auth_cpu, password_times)
 
             # Eğer "beni hatırla" seçilmediyse, oturum tarayıcı kapanınca sonlansın
             if not remember_me:
