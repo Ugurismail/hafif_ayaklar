@@ -10,6 +10,7 @@
         top: 60px;
         width: 320px;
         height: calc(100vh - 60px);
+        height: calc(100dvh - 60px);
         background: var(--background-color, #fff);
         border-right: 2px solid var(--header-background-color, #ddd);
         padding: 20px;
@@ -231,6 +232,8 @@
             bottom: 12px;
             width: auto;
             max-height: 52vh;
+            max-height: 52dvh;
+            overflow-wrap: anywhere;
             border-radius: 20px;
         }
     }
@@ -258,7 +261,8 @@
 
 {% block content %}
 <!-- Sidebar Toggle Button -->
-<button class="sidebar-toggle" id="sidebar-toggle">
+<button class="sidebar-toggle" id="sidebar-toggle" aria-controls="map-sidebar"
+        aria-expanded="true" aria-label="Harita filtreleri">
     <i class="bi bi-chevron-left" id="toggle-icon"></i>
 </button>
 
@@ -335,7 +339,7 @@
 
 <!-- Map Container -->
 <div class="map-container" id="map-container">
-    <div id="chart" style="width: 100%; height: calc(100vh - 100px); border: 1px solid var(--header-background-color, #ccc); border-radius: 8px;"></div>
+    <div id="chart" style="width: 100%; height: calc(100vh - 100px); height: calc(100dvh - 100px); border: 1px solid var(--header-background-color, #ccc); border-radius: 8px;"></div>
 </div>
 
 <aside class="map-detail-panel" id="map-detail-panel" aria-live="polite">
@@ -375,12 +379,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const mapContainer = document.getElementById('map-container');
 
     toggleBtn.addEventListener('click', function() {
-        sidebar.classList.toggle('collapsed');
+        const closed = sidebar.classList.toggle('collapsed');
+        sidebar.inert = closed;
+        toggleBtn.setAttribute('aria-expanded', String(!closed));
         toggleBtn.classList.toggle('collapsed');
         mapContainer.classList.toggle('expanded');
 
         // Change icon
-        if (sidebar.classList.contains('collapsed')) {
+        if (closed) {
             toggleIcon.className = 'bi bi-chevron-right';
         } else {
             toggleIcon.className = 'bi bi-chevron-left';

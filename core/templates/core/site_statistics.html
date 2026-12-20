@@ -8,7 +8,7 @@
 {% endblock extra_css %}
 
 {% block content %}
-<div class="container mt-5">
+<div class="container mt-5 statistics-page">
     <h1>Site İstatistikleri</h1>
     <nav class="nav nav-tabs" id="statisticsTab" aria-label="İstatistik bölümleri">
         {% for key, label in statistics_tabs %}
@@ -198,6 +198,7 @@
                 <input type="text" id="referenceSearch" class="form-control" placeholder="Kaynak ara (yazar, yıl, kısaltma...)">
             </div>
             {% if top_references.object_list %}
+                <div class="table-responsive-lg" role="region" aria-label="Kaynak istatistikleri" tabindex="0">
                 <table class="table custom-table">
                     <thead>
                         <tr>
@@ -231,6 +232,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                </div>
                 <!-- Pagination for References (Dropdown ile) -->
                 <nav aria-label="References Pagination">
                     <ul class="pagination custom-pagination">

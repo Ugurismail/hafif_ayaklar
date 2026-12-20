@@ -568,6 +568,7 @@
                   <button type="submit" class="btn btn-theme-primary">Ara</button>
                 </div>
               </form>
+              <div class="table-responsive-lg" role="region" aria-label="Tanımlar" tabindex="0">
               <table class="table custom-table table-sm">
                 <thead>
                   <tr>
@@ -598,6 +599,7 @@
                   {% endfor %}
                 </tbody>
               </table>
+              </div>
               {% if definitions_page and definitions_page.paginator.num_pages > 1 %}
                 {% include 'core/pagination.html' with page_obj=definitions_page page_param='d_page' active_tab='tanimlar' %}
               {% endif %}
@@ -624,6 +626,7 @@
               </form>
               <div id="referencesContainer">
                 {% if references_page.object_list %}
+                  <div class="table-responsive-lg" role="region" aria-label="Profil kaynakları" tabindex="0">
                   <table class="table custom-table">
                     <thead>
                       <tr>
@@ -668,6 +671,7 @@
                       {% endfor %}
                     </tbody>
                   </table>
+                  </div>
                   {% if references_page and references_page.paginator.num_pages > 1 %}
                     {% include 'core/pagination.html' with page_obj=references_page page_param='r_page' active_tab='kaynaklarim' %}
                   {% endif %}

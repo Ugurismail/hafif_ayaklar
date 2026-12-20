@@ -303,3 +303,49 @@ test('a timed-out first request retries full history and restores status without
     assert.doesNotMatch(meta.textContent, /Yeniden deneniyor/);
     assert.match(messages.innerHTML, /Selam/);
 });
+
+test('Bootstrap modals follow the keyboard, respect zoom and detach on close', () => {
+    const viewportEvents = {}, properties = {}, attributes = new Set(), events = {};
+    const viewport = {
+        height: 650, offsetTop: 0, scale: 1,
+        addEventListener(name, fn) { viewportEvents[name] = fn; },
+        removeEventListener(name, fn) {
+            assert.equal(viewportEvents[name], fn);
+            delete viewportEvents[name];
+        }
+    };
+    const modal = {
+        classList: {contains: name => name === 'modal'},
+        style: {
+            setProperty(name, value) { properties[name] = value; },
+            removeProperty(name) { delete properties[name]; }
+        },
+        toggleAttribute(name, enabled) { enabled ? attributes.add(name) : attributes.delete(name); },
+        removeAttribute(name) { attributes.delete(name); },
+        addEventListener(name, fn) { events[name] = fn; }
+    };
+    const window = {visualViewport: viewport};
+    const {listeners} = load('base.js', {}, {window});
+    const open = () => listeners['shown.bs.modal'][0]({target: modal});
+    open();
+    assert.equal(properties['--modal-visible-height'], '650px');
+    viewport.height = 285;
+    viewportEvents.resize();
+    assert.ok(attributes.has('data-short-viewport'));
+    viewport.offsetTop = 85;
+    viewportEvents.scroll();
+    assert.deepEqual(properties, {'--modal-visible-height': '285px', '--modal-visible-top': '85px'});
+    viewport.scale = 1.5;
+    viewportEvents.resize();
+    assert.deepEqual(properties, {});
+    assert.equal(attributes.size, 0);
+    viewport.scale = 1;
+    viewportEvents.resize();
+    events['hidden.bs.modal']();
+    assert.deepEqual(viewportEvents, {});
+    assert.deepEqual(properties, {});
+    assert.equal(attributes.size, 0);
+    delete window.visualViewport;
+    open();
+    assert.deepEqual(properties, {});
+});

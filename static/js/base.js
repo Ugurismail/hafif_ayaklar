@@ -582,3 +582,35 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 });
+
+// The keyboard can pan the visible viewport without changing the layout viewport.
+// Scope changes to the open Bootstrap modal, leaving chat and pinch zoom alone.
+document.addEventListener('shown.bs.modal', ({target: modal}) => {
+    const viewport = window.visualViewport;
+    if (!viewport || !modal.classList.contains('modal')) return;
+
+    function reset() {
+        modal.style.removeProperty('--modal-visible-top');
+        modal.style.removeProperty('--modal-visible-height');
+        modal.removeAttribute('data-short-viewport');
+    }
+
+    function fit() {
+        if (viewport.scale !== 1 || viewport.height <= 0) {
+            reset();
+            return;
+        }
+        modal.style.setProperty('--modal-visible-top', Math.max(0, viewport.offsetTop) + 'px');
+        modal.style.setProperty('--modal-visible-height', viewport.height + 'px');
+        modal.toggleAttribute('data-short-viewport', viewport.height < 400);
+    }
+
+    fit();
+    viewport.addEventListener('resize', fit);
+    viewport.addEventListener('scroll', fit);
+    modal.addEventListener('hidden.bs.modal', () => {
+        viewport.removeEventListener('resize', fit);
+        viewport.removeEventListener('scroll', fit);
+        reset();
+    }, {once: true});
+});

@@ -3536,8 +3536,8 @@ a.hashtag-link:hover {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 26px;
-        min-height: 32px;
+        min-width: 32px;
+        min-height: 36px;
         vertical-align: middle;
     }
     .question-layout-container .dropdown-menu,
@@ -3910,5 +3910,77 @@ a.hashtag-link:hover {
 
     .answer-diagram-body > svg {
         min-height: 180px;
+    }
+}
+
+/* On stacked home pages only the question list needs its own scroll area. */
+@media (max-width: 767.98px) {
+    #naber[data-home-layout],
+    #naber[data-home-layout] > .row,
+    #naber[data-home-layout] > .row > .sol-scroll:not(.left-home-sidebar) {
+        height: auto !important;
+        min-height: 0 !important;
+    }
+
+    #naber[data-home-layout] .sol-scroll:not(.left-home-sidebar) > div {
+        flex: 0 0 auto !important;
+        overflow: visible !important;
+    }
+
+    #naber[data-home-layout] .sol-scroll,
+    .statistics-page :is(li, h6, a),
+    .table-responsive-lg td {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .pagination {
+        flex-wrap: wrap;
+        row-gap: .25rem;
+    }
+
+    .pagination .page-link,
+    .pagination .form-select,
+    .modal-footer .btn,
+    .modal-header .btn-close {
+        min-height: 38px;
+        min-width: 38px;
+    }
+
+    .modal-header > :not(.btn-close),
+    .modal-footer > *,
+    .modal-body .input-group {
+        min-width: 0;
+        max-width: 100%;
+        overflow-wrap: anywhere;
+    }
+
+    .modal-header .btn-close {
+        flex: none;
+        box-sizing: border-box;
+    }
+}
+
+@media (max-width: 991.98px), (pointer: coarse) {
+    .table-responsive-lg .custom-table {
+        min-width: 35rem;
+    }
+
+    .modal.show {
+        top: var(--modal-visible-top, 0px);
+        height: var(--modal-visible-height, 100%);
+    }
+
+    .modal.habit-modal .modal-content {
+        max-height: calc(var(--modal-visible-height, 100dvh) - 32px);
+    }
+
+    /* Let the whole dialog scroll when a fixed footer would cover the fields. */
+    .modal[data-short-viewport] .modal-dialog-scrollable,
+    .modal[data-short-viewport] .modal-dialog-scrollable .modal-content,
+    .modal.habit-modal[data-short-viewport] .modal-content {
+        height: auto;
+        max-height: none;
+        overflow: visible;
     }
 }
