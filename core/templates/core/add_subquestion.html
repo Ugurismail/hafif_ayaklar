@@ -3,26 +3,7 @@
 {% block content %}
 <div class="container mt-5">
     <div class="row">
-        <div class="col-md-2" style="border-right: 1px solid #ccc;">
-            <h4>Tüm Sorular</h4>
-            <ul class="list-unstyled">
-                {% for question in all_questions %}
-                <li class="d-flex justify-content-between align-items-center mt-2 baslik">
-                    <a href="{% url 'question_detail' question.slug %}" class="text-dark text-decoration-none d-flex justify-content-between align-items-center w-100">
-                        <span>
-                            {% if question.left_frame_pin_active %}
-                                <i class="bi bi-pin-angle-fill me-1" title="Sabit başlık"></i>
-                            {% endif %}
-                            {{ question.question_text }}
-                        </span>
-                    </a>
-                    <small class="">{{ question.answers_count }}</small>
-                </li>
-                {% endfor %}
-            </ul>
-            {% include 'core/pagination.html' with page_obj=all_questions page_param='page' %}
-        </div>
-
+        {% include 'core/_left_sidebar.html' %}
         <div class="col-md-10">
           <div class="card">
               <div class="card-header">

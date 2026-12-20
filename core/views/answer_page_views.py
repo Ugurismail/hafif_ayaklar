@@ -39,7 +39,6 @@ from ..models import (
     UserProfile,
     Vote,
 )
-from ..querysets import get_active_left_frame_pin_q, get_today_questions_queryset
 from ..left_frame import left_frame_context
 from ..services import VoteSaveService
 from ..utils import paginate_queryset
@@ -119,7 +118,6 @@ def add_answer(request, slug):
 @login_required
 @never_cache
 def edit_answer(request, answer_id):
-    all_questions = get_today_questions_queryset()
     answer = get_object_or_404(Answer, id=answer_id, user=request.user)
     user_child_ids = QuestionRelationship.objects.filter(
         user=request.user
@@ -164,7 +162,7 @@ def edit_answer(request, answer_id):
     return render(request, 'core/edit_answer.html', {
         'form': form,
         'answer': answer,
-        'all_questions': all_questions,
+        **left_frame_context(request, 'page'),
         'starting_questions': starting_questions,
         **draft,
     })

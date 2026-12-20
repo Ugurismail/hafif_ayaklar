@@ -52,3 +52,24 @@
     .left-home-sidebar { height: auto !important; max-height: 65vh; margin-bottom: 20px; border-right: 0 !important; }
     .left-home-sidebar > div[style*="overflow-y:auto"] { flex: 1 1 auto !important; }
 }
+
+/* Keep the writing form in reach even when the topic list is full. */
+.editor-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-height: calc(100vh - 118px);
+    max-height: max(22rem, calc(100dvh - 118px));
+    border-right: 1px solid color-mix(in srgb, var(--text-color) 16%, transparent);
+}
+.editor-sidebar-list {
+    min-height: 0;
+    overflow-y: auto;
+}
+@media (max-width: 767.98px) {
+    .editor-sidebar {
+        max-height: max(20rem, 65vh);
+        margin-bottom: 20px;
+        border-right: 0;
+    }
+}

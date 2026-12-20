@@ -33,7 +33,6 @@ from ..models import (
     StartingQuestion,
     UserProfile,
 )
-from ..querysets import get_active_left_frame_pin_q, get_today_questions_queryset
 from ..left_frame import left_frame_context
 
 UNICODE_ESCAPE_RE = re.compile(r'\\u([0-9a-fA-F]{4})')
@@ -221,7 +220,6 @@ def add_question(request):
 @never_cache
 def add_subquestion(request, slug):
     parent_question = get_object_or_404(Question, slug=slug)
-    all_questions = get_today_questions_queryset()
     draft_title = None
     draft_content = None
 
@@ -288,7 +286,7 @@ def add_subquestion(request, slug):
     context = {
         'form': form,
         'parent_question': parent_question,
-        'all_questions': all_questions,
+        **left_frame_context(request, 'page'),
         'user_definitions': user_definitions,
         'draft_title': draft_title,
         'draft_content': draft_content,
@@ -328,7 +326,6 @@ def delete_question_and_subquestions(question):
 
 @never_cache
 def add_question_from_search(request):
-    all_questions = get_today_questions_queryset()
     query = _decode_legacy_js_escapes(request.GET.get('q', '').strip())
 
     if not request.user.is_authenticated:
@@ -384,7 +381,7 @@ def add_question_from_search(request):
     return render(request, 'core/add_question_from_search.html', {
         'query': query,
         'answer_form': answer_form,
-        'all_questions': all_questions,
+        **left_frame_context(request, 'page'),
         'user_definitions': user_definitions,
         'draft_content': draft_content,
     })
@@ -404,7 +401,6 @@ def bkz_view(request, query):
 @login_required
 @never_cache
 def add_starting_question(request):
-    all_questions = get_today_questions_queryset()
     if request.method == 'POST':
         form = StartingQuestionForm(request.POST)
         if form.is_valid():
@@ -457,7 +453,7 @@ def add_starting_question(request):
 
     return render(request, 'core/add_starting_question.html', {
         'form': form,
-        'all_questions': all_questions,
+        **left_frame_context(request, 'page'),
         'user_definitions': user_definitions,
         'draft_title': draft_title,
         'draft_content': draft_content,

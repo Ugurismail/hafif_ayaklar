@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User, AnonymousUser
@@ -146,3 +147,66 @@ class DayNavigationTests(TestCase):
         context = self.context({})
         self.assertFalse(context['left_day_active'])
         self.assertEqual(list(context['all_questions'])[0], self.outside)
+
+    def test_writing_pages_share_home_sidebar_and_day_filter(self):
+        self.client.force_login(self.user)
+        own = Answer.objects.create(question=self.first, user=self.user, answer_text='Own entry')
+        home = self.client.get(reverse('user_homepage'))
+        paths = [
+            reverse('add_question_from_search') + '?q=',
+            reverse('add_starting_question'),
+            reverse('add_subquestion', args=[self.first.slug]),
+            reverse('edit_answer', args=[own.pk]),
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, 'core/_left_sidebar.html', count=1)
+                self.assertEqual(list(response.context['all_questions_page']), list(home.context['all_questions_page']))
+                self.assertContains(response, 'css/left_navigation.css', count=1)
+                self.assertContains(response, 'js/homepage.js', count=1)
+                page = html.fromstring(response.content)
+                self.assertEqual(len(page.xpath('//*[@id="questions-list"]')), 1)
+                self.assertEqual(len(page.xpath('//*[@id="followed-filter-btn"]')), 1)
+                self.assertEqual(len(page.xpath('//*[@id="questions-list"]//*[@title="Sabit başlık"]')), 1)
+                filtered = self.client.get(urlsplit(path).path, {'day': self.day.isoformat(), 'followed': 1})
+                self.assertEqual(list(filtered.context['all_questions_page']), [self.second])
+
+    def test_search_editor_pagination_preserves_query_and_saved_draft(self):
+        self.client.force_login(self.user)
+        for index in range(21):
+            Question.objects.create(user=self.author, question_text=f'Sidebar {index}')
+        draft = Kenarda.objects.create(user=self.user, draft_source='question_from_search',
+                                       title='Taslak', content='Saved entry')
+        path = reverse('add_question_from_search')
+        params = {'q': 'Çay & kahve + süt?', 'draft_id': str(draft.pk)}
+        response = self.client.get(path, params)
+        page = html.fromstring(response.content)
+        self.assertEqual(len(page.xpath('//*[@id="questions-list"]/li')), 20)
+        for form in ('left-follow-form', 'left-date-form'):
+            for key, value in params.items():
+                self.assertEqual(page.xpath(f'//form[@id="{form}"]/input[@name="{key}"]/@value'), [value])
+        link, = page.xpath('//*[@data-left-pagination]//a[@title="Sonraki Sayfa"]/@href')
+        self.assertEqual(parse_qs(urlsplit(link).query), {
+            'q': [params['q']], 'draft_id': [str(draft.pk)], 'page': ['2'],
+        })
+        second = self.client.get(path + link)
+        self.assertEqual(second.context['all_questions_page'].number, 2)
+        self.assertEqual(second.context['query'], params['q'])
+        self.assertEqual(second.context['draft_content'], draft.content)
+        for href in page.xpath('//*[@id="questions-list"]//a/@href'):
+            self.assertNotIn('draft_id=', href)
+            self.assertNotIn('q=', href)
+
+    def test_sidebar_filters_do_not_interfere_with_search_publication(self):
+        self.client.force_login(self.user)
+        path = reverse('add_question_from_search') + '?q=New+topic&followed=1&page=2'
+        invalid = self.client.post(path, {'answer_text': ''})
+        self.assertTrue(invalid.context['answer_form'].errors)
+        self.assertContains(invalid, 'id="questions-list"', count=1)
+        self.assertFalse(Question.objects.filter(question_text='New topic').exists())
+        published = self.client.post(path, {'answer_text': 'First entry'})
+        entry = Answer.objects.get(user=self.user, question__question_text='New topic')
+        self.assertRedirects(published, reverse('single_answer', args=[entry.question.slug, entry.pk]),
+                             fetch_redirect_response=False)

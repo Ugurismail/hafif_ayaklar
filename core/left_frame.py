@@ -1,4 +1,4 @@
-"""Shared, read-only date navigation for the three main content pages."""
+"""Shared, read-only date navigation for pages with a topic sidebar."""
 
 import re
 from datetime import date, datetime, time, timedelta
