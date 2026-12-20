@@ -1,6 +1,7 @@
 """Run as a PythonAnywhere Always-on task (not from a web process)."""
 
 import fcntl
+import logging
 import os
 from pathlib import Path
 import signal
@@ -10,10 +11,31 @@ import time
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db import close_old_connections
+from django.db import OperationalError, close_old_connections, connection
 
 from core.models import PDFExportJob
 from core.pdf_jobs import clean_expired_jobs, fail_job, prepare_storage, run_job
+
+
+logger = logging.getLogger(__name__)
+
+
+def _connect_worker_db():
+    """Retry only a failed hostname lookup, before issuing any job SQL."""
+    delays = iter((1, 2, 4, 8))
+    while True:
+        try:
+            # Opening a cursor also runs Django's connection health check when due.
+            with connection.cursor():
+                return
+        except OperationalError as exc:
+            if exc.args[:1] != (2005,):
+                raise
+            delay = next(delays, None)
+            if delay is None:
+                raise CommandError('PDF worker: MySQL host lookup failed after 5 attempts.') from None
+            logger.warning('PDF worker: MySQL host lookup failed (2005), retrying in %ds', delay)
+            time.sleep(delay)
 
 
 class Command(BaseCommand):
@@ -25,6 +47,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         if options['job']:
+            _connect_worker_db()
             run_job(options['job'])
             return
         root = prepare_storage()
@@ -38,17 +61,19 @@ class Command(BaseCommand):
             previous_handler = signal.signal(signal.SIGTERM, terminate)
             heartbeat = root / 'heartbeat'
             try:
+                _connect_worker_db()
                 # The lock ensures an earlier worker has exited before recovery.
                 PDFExportJob.objects.filter(status='running').update(
                     status='failed', error='PDF hazırlama işlemi kesildi. Lütfen tekrar deneyin.',
                 )
                 self.stdout.write('PDF worker ready.', ending='\n')
                 self.stdout.flush()
-                last_cleanup = 0
+                last_cleanup = None
                 while True:
-                    heartbeat.touch(mode=0o600)
                     close_old_connections()
-                    if time.monotonic() - last_cleanup > 60:
+                    _connect_worker_db()
+                    heartbeat.touch(mode=0o600)
+                    if last_cleanup is None or time.monotonic() - last_cleanup > 60:
                         clean_expired_jobs()
                         last_cleanup = time.monotonic()
                     job = PDFExportJob.objects.filter(status='queued').first()
@@ -79,7 +104,9 @@ class Command(BaseCommand):
                     fail_job(job.pk, 'PDF hazırlama süresi aşıldı. Word biçimini kullanabilir veya daha az entry seçebilirsiniz.')
                     break
                 try:
-                    process.wait(timeout=min(5, remaining))
+                    exit_code = process.wait(timeout=min(5, remaining))
+                    if exit_code:
+                        logger.error('PDF worker: child exited with code %s', exit_code)
                     fail_job(job.pk, 'PDF hazırlama işlemi tamamlanamadı. Lütfen tekrar deneyin.')
                     break
                 except subprocess.TimeoutExpired:

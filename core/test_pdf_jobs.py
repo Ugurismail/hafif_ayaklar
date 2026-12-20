@@ -3,10 +3,12 @@ from pathlib import Path
 import os
 import subprocess
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.db import OperationalError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -194,3 +196,48 @@ class PDFJobTests(TestCase):
         build.assert_not_called()
         for name in ('pdf_export_status', 'pdf_export_file'):
             self.assertEqual(self.client.get(reverse(name, args=[job.pk])).status_code, 404)
+
+
+class PDFConnectionTests(TestCase):
+    module = 'core.management.commands.process_pdf_exports'
+
+    def test_lookup_failure_after_recycling_connection_recovers_before_cleanup(self):
+        with TemporaryDirectory() as directory, self.settings(PDF_EXPORT_ROOT=Path(directory)):
+            with patch(self.module + '.connection') as db, patch(self.module + '.time.sleep') as sleep, \
+                    patch(self.module + '.clean_expired_jobs') as cleanup, \
+                    patch(self.module + '.close_old_connections'), self.assertLogs(self.module) as logs:
+                db.cursor.side_effect = [MagicMock(), OperationalError(2005, 'private host'), MagicMock()]
+                call_command('process_pdf_exports', once=True)
+            cleanup.assert_called_once()
+            sleep.assert_called_once_with(1)
+            self.assertNotIn('private host', str(logs.output))
+            self.assertFalse(worker_available())
+
+    def test_child_retries_lookup_without_replaying_the_render(self):
+        with patch(self.module + '.connection') as db, patch(self.module + '.time.sleep') as sleep, \
+                patch(self.module + '.run_job') as run, self.assertLogs(self.module):
+            db.cursor.side_effect = [OperationalError(2005, 'DNS'), OperationalError(2005, 'DNS'), MagicMock()]
+            call_command('process_pdf_exports', job='example-job')
+        self.assertEqual(sleep.call_args_list, [call(1), call(2)])
+        run.assert_called_once_with('example-job')
+
+    def test_persistent_failure_is_bounded_and_removes_heartbeat(self):
+        with TemporaryDirectory() as directory, self.settings(PDF_EXPORT_ROOT=Path(directory)):
+            heartbeat = Path(directory) / 'heartbeat'
+            heartbeat.touch()
+            with patch(self.module + '.connection') as db, patch(self.module + '.time.sleep') as sleep, \
+                    self.assertLogs(self.module), self.assertRaises(CommandError):
+                db.cursor.side_effect = OperationalError(2005, 'DNS')
+                call_command('process_pdf_exports', once=True)
+            self.assertEqual(db.cursor.call_count, 5)
+            self.assertEqual(sleep.call_args_list, [call(1), call(2), call(4), call(8)])
+            self.assertFalse(heartbeat.exists())
+
+    def test_other_errors_are_not_retried(self):
+        with patch(self.module + '.connection') as db, patch(self.module + '.time.sleep') as sleep, \
+                patch(self.module + '.run_job') as run:
+            db.cursor.side_effect = OperationalError(1045, 'access denied')
+            with self.assertRaises(OperationalError):
+                call_command('process_pdf_exports', job='example-job')
+        sleep.assert_not_called()
+        run.assert_not_called()
