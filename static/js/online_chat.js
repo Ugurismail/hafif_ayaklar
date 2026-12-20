@@ -16,11 +16,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const panelStateKey = 'onlineChatPanelOpen';
     const draftStateKey = 'onlineChatDraft';
     const unreadCountKey = 'onlineChatUnreadCount';
-    const lastMessageIdKey = 'onlineChatLastMessageId';
     const panel = bootstrap.Offcanvas.getOrCreateInstance(panelEl);
 
     const state = {
-        lastMessageId: Number(localStorage.getItem(lastMessageIdKey) || 0) || null,
+        // A new panel must fetch its own history, even after a failed first request.
+        lastMessageId: null,
         unreadCount: Number(localStorage.getItem(unreadCountKey) || 0) || 0,
         pollTimer: null,
         rosterDue: 0,
@@ -116,15 +116,6 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     };
 
-    function rememberLastMessageId(messageId) {
-        const numericId = Number(messageId);
-        if (!numericId) {
-            return;
-        }
-        state.lastMessageId = numericId;
-        localStorage.setItem(lastMessageIdKey, String(numericId));
-    }
-
     function buildMessagesUrl(options) {
         const params = new URLSearchParams();
         if (options.append && state.lastMessageId) {
@@ -141,15 +132,16 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function setMessages(messages, append) {
-        if (!messages || messages.length === 0) {
-            if (!append && !messagesEl.children.length) {
-                messagesEl.innerHTML = '<div class="online-chat-empty">Henüz mesaj yok. İlk mesajı sen yaz.</div>';
+        if (messages.length === 0) {
+            // An empty delta or a late response must never erase a message already on screen.
+            if (!messagesEl.querySelector('[data-message-id]') &&
+                    !messagesEl.querySelector('[data-chat-empty]')) {
+                messagesEl.innerHTML = '<div class="online-chat-empty" data-chat-empty>Henüz mesaj yok. İlk mesajı sen yaz.</div>';
             }
             return;
         }
 
-        messagesEl.querySelector('.online-chat-empty')?.remove();
-        if (!append) {
+        if (!append || !messagesEl.querySelector('[data-message-id]')) {
             messagesEl.innerHTML = messages.map(renderMessage).join('');
         } else {
             const frag = document.createElement('div');
@@ -163,12 +155,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const last = messages[messages.length - 1];
         if (last && last.id) {
-            rememberLastMessageId(last.id);
+            state.lastMessageId = last.id;
         }
         messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
-    async function fetchChat(append = false, quiet = false) {
+    async function fetchChat(append = false) {
         if (document.hidden || !state.panelOpen || state.request) return;
         const controller = new AbortController();
         state.request = controller;
@@ -187,16 +179,18 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             const data = await response.json();
             if (controller.signal.aborted || document.hidden || !state.panelOpen) return;
+            if (!Array.isArray(data.messages)) throw new Error('Geçersiz sohbet yanıtı.');
             if (Array.isArray(data.online_users)) {
                 renderUsers(data.online_users);
                 state.rosterDue = Date.now() + rosterRefreshMs;
             }
-            setMessages(data.messages || [], append);
+            setMessages(data.messages, append);
             setUnreadCount(Number(data.unread_count || 0));
-        } catch (error) {
-            if (!quiet && !controller.signal.aborted && typeof showToast === 'function') {
-                showToast(error.message || 'Online sohbet yüklenemedi.', 'error');
-            }
+        } catch {
+            if (state.request !== controller || document.hidden || !state.panelOpen) return;
+            // Force the next successful poll to restore the online status.
+            state.rosterDue = 0;
+            metaEl.textContent = 'Sohbete bağlanılamadı. Yeniden deneniyor…';
         } finally {
             window.clearTimeout(timeout);
             if (state.request === controller) state.request = null;
@@ -228,9 +222,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!response.ok) {
                 throw new Error(data.error || 'Mesaj gönderilemedi.');
             }
-            messagesEl.querySelectorAll('.online-chat-empty').forEach(function (node) {
-                node.remove();
-            });
             setMessages([data.message], true);
             setUnreadCount(Number(data.unread_count || 0));
             inputEl.value = '';
@@ -253,7 +244,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function resumePolling(append) {
         if (document.hidden || !state.panelOpen || state.pollTimer !== null) return;
         fetchChat(append);
-        state.pollTimer = window.setInterval(() => fetchChat(true, true), 5000);
+        state.pollTimer = window.setInterval(() => fetchChat(true), 5000);
     }
 
     const mobile = () => window.innerWidth < 992;

@@ -572,7 +572,7 @@ body.online-chat-open .floating-tools {
   <div class="offcanvas-header">
     <div>
       <h5 class="offcanvas-title" id="onlineChatPanelLabel">Online Sohbet</h5>
-      <small class="text-muted" id="onlineChatMeta">Çevrimiçi kullanıcılar yükleniyor...</small>
+      <small class="text-muted" id="onlineChatMeta" role="status"></small>
     </div>
     <div class="online-chat-header-actions">
       <button type="button" class="online-chat-close-btn" data-bs-dismiss="offcanvas" aria-label="Sohbeti kapat">
@@ -586,14 +586,10 @@ body.online-chat-open .floating-tools {
     <div class="online-chat-layout">
       <aside class="online-chat-sidebar d-none d-lg-block">
         <div class="online-chat-sidebar-title">Çevrimiçi Kullanıcılar</div>
-        <div id="onlineChatUsers" class="online-chat-user-list">
-          <div class="online-chat-empty">Yükleniyor...</div>
-        </div>
+        <div id="onlineChatUsers" class="online-chat-user-list"></div>
       </aside>
       <section class="online-chat-main">
-        <div id="onlineChatMessages" class="online-chat-messages">
-          <div class="online-chat-empty">Mesajlar yükleniyor...</div>
-        </div>
+        <div id="onlineChatMessages" class="online-chat-messages"></div>
         <form id="onlineChatForm" class="online-chat-form">
           <div class="flex-grow-1">
             <textarea id="onlineChatInput"

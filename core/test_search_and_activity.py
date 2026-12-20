@@ -171,3 +171,10 @@ class ChatPollingTests(TestCase):
         self.assertFalse(OnlineChatMessage.objects.filter(pk=old.pk).exists())
         with self.assertNumQueries(0):
             cleanup_old_online_chat_messages(now)
+
+    def test_chat_panel_has_no_hardcoded_pending_state(self):
+        response = self.client.get(reverse('user_homepage'))
+        self.assertContains(response, 'id="onlineChatMessages"')
+        self.assertNotContains(response, 'Mesajlar yükleniyor')
+        self.assertNotContains(response, 'Çevrimiçi kullanıcılar yükleniyor')
+        self.assertEqual(self.client.get(self.url, {'mark_read': '1'}).json()['messages'], [])

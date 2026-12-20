@@ -231,3 +231,75 @@ test('message polling stays at 5 seconds while roster refreshes are less frequen
     await flush();
     assert.ok(users.innerHTML.includes('Güncel60000'));
 });
+
+function chatSession() {
+    const events = {}, requests = [];
+    const element = () => ({style: {}, setAttribute() {}, addEventListener() {}});
+    const meta = element();
+    const messages = {
+        innerHTML: '<div class="online-chat-empty">Mesajlar yükleniyor...</div>',
+        children: [{}],
+        querySelector(selector) {
+            return this.innerHTML.includes(selector.slice(1, -1)) ? {} : null;
+        },
+    };
+    let poll, timeout;
+    const {document, listeners} = load('online_chat.js', {
+        onlineChatPanel: {addEventListener(name, callback) { events[name] = callback; }},
+        onlineChatUsers: element(), onlineChatForm: element(), onlineChatMessages: messages,
+        onlineChatMeta: meta, onlineChatInput: element(), onlineChatCount: element(),
+    }, {
+        window: {
+            addEventListener() {}, setInterval(cb) { poll = cb; return 1; }, clearInterval() {},
+            setTimeout(cb) { timeout = cb; }, clearTimeout() {},
+        },
+        localStorage: {
+            getItem: key => key === 'onlineChatLastMessageId' ? '999' : null,
+            setItem() {}, removeItem() {},
+        },
+        bootstrap: {Offcanvas: {getOrCreateInstance: () => ({})}},
+        fetch: (url, {signal}) => new Promise((resolve, reject) => {
+            signal.addEventListener('abort', () => reject(new Error('abort')));
+            requests.push({url, respond: data => resolve({ok: true, json: async () => data})});
+        }),
+    });
+    document.body = {classList: {add() {}, remove() {}}};
+    listeners.DOMContentLoaded[0]();
+    assert.equal(requests.length, 0);
+    events['shown.bs.offcanvas']();
+    return {messages, meta, requests, poll, timeout};
+}
+
+test('empty history replaces the placeholder, and empty updates keep the first real message', async () => {
+    const {messages, requests, poll} = chatSession();
+    requests[0].respond({messages: [], online_users: []});
+    await flush();
+    assert.match(messages.innerHTML, /Henüz mesaj yok/);
+    assert.doesNotMatch(messages.innerHTML, /yükleniyor/);
+    const received = poll();
+    assert.doesNotMatch(requests[1].url, /after=/);
+    requests[1].respond({messages: [{id: 42, body: 'Merhaba', username: 'Ada'}]});
+    await received;
+    assert.match(messages.innerHTML, /Merhaba/);
+    assert.doesNotMatch(messages.innerHTML, /Henüz mesaj yok/);
+    const next = poll();
+    assert.match(requests[2].url, /after=42/);
+    requests[2].respond({messages: []});
+    await next;
+    assert.match(messages.innerHTML, /Merhaba/);
+});
+
+test('a timed-out first request retries full history and restores status without a reload', async () => {
+    const {meta, messages, requests, poll, timeout} = chatSession();
+    messages.innerHTML = '';
+    timeout();
+    await flush();
+    assert.match(meta.textContent, /Yeniden deneniyor/);
+    assert.doesNotMatch(messages.innerHTML, /Henüz mesaj yok/);
+    const retry = poll();
+    assert.doesNotMatch(requests[1].url, /after=|roster=0/);
+    requests[1].respond({messages: [{id: 1, body: 'Selam'}], online_users: []});
+    await retry;
+    assert.doesNotMatch(meta.textContent, /Yeniden deneniyor/);
+    assert.match(messages.innerHTML, /Selam/);
+});
