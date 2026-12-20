@@ -15,7 +15,14 @@ from .visits import browser_id, finish_navigation, is_navigation
 
 
 logger = logging.getLogger(__name__)
-SLOW_LOGIN_MS = 750
+SLOW_VIEW_MS = 750
+SLOW_LOGIN_MS = SLOW_VIEW_MS
+SLOW_VIEWS = frozenset({
+    'login', 'site_statistics', 'user_homepage', 'question_detail', 'single_answer',
+    'message_list', 'message_detail', 'online_chat_messages', 'navbar_status',
+    'search', 'search_suggestions', 'load_more_search_results', 'load_more_questions',
+    'saved_collections_home', 'habit_tracker', 'habit_tracker_data', 'money_tracker_data',
+})
 
 
 class ServerTimingMiddleware:
@@ -47,14 +54,15 @@ class ServerTimingMiddleware:
         database_ms = database_seconds * 1000
         application_ms = max(0.0, total_ms - database_ms)
         view = getattr(getattr(request, 'resolver_match', None), 'view_name', None)
-        if (total_ms >= 750 and view in ('login', 'site_statistics', 'user_homepage')
+        if (total_ms >= SLOW_VIEW_MS and view in SLOW_VIEWS
                 and not hasattr(request, 'login_phases')):
             # Never log form data, query strings, account IDs or header values.
             if view == 'user_homepage' and 'X-Home-Cards' in request.headers:
                 view = 'home_cards'
             logger.info(
                 'Slow view %s %s total=%.0fms cpu=%.0fms db=%.0fms queries=%d',
-                view, request.method, total_ms, (time.thread_time() - cpu_start) * 1000,
+                view, request.method if request.method in ('GET', 'POST', 'HEAD') else 'OTHER',
+                total_ms, (time.thread_time() - cpu_start) * 1000,
                 database_ms, query_count,
             )
         view_timing = response.get('Server-Timing')

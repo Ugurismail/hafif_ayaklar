@@ -2,6 +2,7 @@
 
 import json
 import re
+from functools import wraps
 from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
@@ -13,8 +14,10 @@ from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.http import content_disposition_header
+from django.views.decorators.cache import cache_control
 
 from ..answer_git import attach_answer_revision_metadata
+from ..content_targets import positive_object_id
 from ..models import Answer, Question, QuestionRelationship, Reference, SavedItem, Vote
 from .answer_views import get_all_descendant_question_ids
 
@@ -89,6 +92,32 @@ def collect_user_bibliography(target_user, specific_answers=None):
     return bibliography
 
 
+class InvalidExportSelection(ValueError):
+    pass
+
+
+def _export_view(view):
+    @login_required
+    @cache_control(private=True, no_store=True)
+    @wraps(view)
+    def checked(request, username):
+        try:
+            return view(request, username)
+        except InvalidExportSelection:
+            return JsonResponse({'error': 'Geçersiz başlık veya entry seçimi.'}, status=400)
+    return checked
+
+
+def _selection_id(value):
+    value = value.strip()
+    if not value.isdecimal():
+        raise InvalidExportSelection
+    try:
+        return positive_object_id(value)
+    except ValueError as exc:
+        raise InvalidExportSelection from exc
+
+
 def get_filtered_user_answers(request, target_user):
     """Get filtered user answers based on POST options."""
     entry_ids = None
@@ -98,19 +127,16 @@ def get_filtered_user_answers(request, target_user):
     if request.method == 'POST':
         entry_ids_str = request.POST.get('entry_ids', '')
         if entry_ids_str:
-            entry_ids = [int(id.strip()) for id in entry_ids_str.split(',') if id.strip()]
+            entry_ids = [_selection_id(value) for value in entry_ids_str.split(',')]
         order = request.POST.get('order', 'oldest')
         root_question_id = request.POST.get('root_question_id', '')
 
     user_answers = Answer.objects.filter(user=target_user).select_related('question')
 
     if root_question_id:
-        try:
-            root_id = int(root_question_id)
-            question_ids = get_all_descendant_question_ids(root_id, target_user)
-            user_answers = user_answers.filter(question_id__in=question_ids)
-        except (ValueError, TypeError):
-            pass
+        root_id = _selection_id(root_question_id)
+        question_ids = get_all_descendant_question_ids(root_id, target_user)
+        user_answers = user_answers.filter(question_id__in=question_ids)
 
     if entry_ids:
         user_answers = user_answers.filter(id__in=entry_ids)
@@ -137,7 +163,7 @@ def is_custom_order_request(request):
     return order == 'custom' and bool(entry_ids_str)
 
 
-@login_required
+@_export_view
 def download_entries_json(request, username):
     target_user = get_object_or_404(User, username=username)
     if request.user != target_user and not request.user.is_superuser:
@@ -226,7 +252,7 @@ def _write_xlsx_text(sheet, row, column, value):
     return cell
 
 
-@login_required
+@_export_view
 def download_entries_xlsx(request, username):
     from openpyxl import Workbook
 
@@ -379,10 +405,7 @@ def _download_document(request, username, output_format):
 
     user_answers = get_filtered_user_answers(request, target_user)
     root_question_id = request.POST.get('root_question_id') if request.method == 'POST' else None
-    try:
-        root_question_id = int(root_question_id) if root_question_id else None
-    except (TypeError, ValueError):
-        root_question_id = None
+    root_question_id = int(root_question_id) if root_question_id else None
 
     if output_format == 'pdf' and request.method == 'POST' and request.POST.get('background') == '1':
         from ..pdf_jobs import PDFQueueError, enqueue_pdf
@@ -393,7 +416,6 @@ def _download_document(request, username, output_format):
             response = HttpResponse(str(exc), status=503, content_type='text/plain; charset=utf-8')
         else:
             response = JsonResponse({'status_url': reverse('pdf_export_status', args=[job.pk])}, status=202)
-        response['Cache-Control'] = 'private, no-store'
         return response
 
     document_bytes = build_paper_docx(user_answers, target_user, root_question_id=root_question_id)
@@ -404,7 +426,6 @@ def _download_document(request, username, output_format):
             document_bytes = paper_docx_to_pdf(document_bytes)
         except PDFExportError as exc:
             response = HttpResponse(str(exc), status=503, content_type='text/plain; charset=utf-8')
-            response['Cache-Control'] = 'private, no-store'
             return response
         content_type = 'application/pdf'
 
@@ -412,22 +433,21 @@ def _download_document(request, username, output_format):
     response['Content-Disposition'] = content_disposition_header(
         True, f'{target_user.username}_entries.{output_format}',
     )
-    response['Cache-Control'] = 'private, no-store'
     return response
 
 
-@login_required
+@_export_view
 def download_entries_docx(request, username):
     return _download_document(request, username, 'docx')
 
 
-@login_required
+@_export_view
 def download_entries_paper(request, username):
     # Keep old bookmarked/export form URLs working without a separate format.
     return _download_document(request, username, 'docx')
 
 
-@login_required
+@_export_view
 def download_entries_pdf(request, username):
     return _download_document(request, username, 'pdf')
 

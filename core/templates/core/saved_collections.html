@@ -1,12 +1,18 @@
 {% extends 'core/base.html' %}
-{% load static %}
-{% load custom_tags %}
-{% load markdownify %}
 
 {% block title %}Koleksiyonlar - Hafif Ayaklar{% endblock %}
 
+{% block extra_css %}
+<style>
+  .saved-collections, #savedCollectionAssignModal { overflow-wrap: anywhere; }
+  .saved-collections .badge, .saved-collections .btn { white-space: normal; max-width: 100%; }
+  .saved-collections .d-flex > *, #savedCollectionAssignModal label > span { min-width: 0; }
+  .saved-collections .saved-collection-delete-form button { min-width: 32px; min-height: 32px; }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="container mt-5">
+<div class="container mt-5 saved-collections">
   <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
       <h1 class="h3 mb-1">Koleksiyonlar</h1>
@@ -54,7 +60,7 @@
                   <span class="badge rounded-pill text-bg-light">{{ collection.item_count }}</span>
                   <form method="post" action="{% url 'delete_saved_collection' collection.id %}" class="saved-collection-delete-form m-0">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Sil">
+                    <button type="submit" class="btn btn-sm btn-link text-danger p-0" title="Sil" aria-label="{{ collection.name }} koleksiyonunu sil">
                       <i class="bi bi-trash"></i>
                     </button>
                   </form>
@@ -73,14 +79,14 @@
             {% if selected_collection_id %}
               <input type="hidden" name="collection" value="{{ selected_collection_id }}">
             {% endif %}
-            <input type="text" class="form-control" name="q" value="{{ search_query }}" placeholder="Kaydedilenlerde ara...">
+            <input type="text" class="form-control" name="q" value="{{ search_query }}" aria-label="Kaydedilenlerde ara" placeholder="Kaydedilenlerde ara...">
             <button type="submit" class="btn btn-theme-primary">Ara</button>
           </form>
 
           <div class="d-flex flex-column gap-3">
             {% for item in saved_items %}
               <div class="border rounded p-3 collection-saved-card" data-saved-item-id="{{ item.saved_item.id }}" data-collection-ids="{% for collection in item.collections %}{{ collection.id }}{% if not forloop.last %},{% endif %}{% endfor %}">
-                <div class="d-flex justify-content-between align-items-start gap-3">
+                <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start gap-3">
                   <div class="flex-grow-1">
                     {% if item.type == 'question' %}
                       <div class="small text-muted mb-1">Soru</div>
@@ -115,18 +121,29 @@
   </div>
 </div>
 
-<div class="modal fade" id="savedCollectionAssignModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="savedCollectionAssignModal" aria-labelledby="savedCollectionTitle" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">Koleksiyonlar</h5>
+        <h5 id="savedCollectionTitle" class="modal-title">Koleksiyonlar</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
       </div>
       <form id="savedCollectionAssignForm">
+        {% csrf_token %}
         <div class="modal-body">
           <div class="text-muted small mb-2" id="savedCollectionAssignLabel"></div>
           <input type="hidden" id="savedCollectionAssignItemId" value="">
-          <div id="savedCollectionAssignChoices" class="d-flex flex-column gap-2"></div>
+          <div id="savedCollectionAssignChoices" class="d-flex flex-column gap-2">
+            {% for collection in collections %}
+              <label class="d-flex align-items-center gap-2 border rounded px-2 py-2">
+                <input class="form-check-input mt-0 flex-shrink-0" type="checkbox" name="collection_ids" value="{{ collection.id }}">
+                <span>{{ collection.name }}</span>
+              </label>
+            {% empty %}
+              <div class="text-muted small">Önce en az bir koleksiyon oluştur.</div>
+            {% endfor %}
+          </div>
+          <div class="text-danger small" role="alert" id="savedCollectionError"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-theme-secondary" data-bs-dismiss="modal">İptal</button>
@@ -137,17 +154,17 @@
   </div>
 </div>
 
-{{ collections|json_script:"saved-collections-data" }}
 {% endblock %}
 
 {% block extra_js %}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  const collectionsData = JSON.parse(document.getElementById('saved-collections-data').textContent || '[]');
   const modalEl = document.getElementById('savedCollectionAssignModal');
   const formEl = document.getElementById('savedCollectionAssignForm');
   const itemIdEl = document.getElementById('savedCollectionAssignItemId');
-  const choicesEl = document.getElementById('savedCollectionAssignChoices');
+  const choices = formEl.querySelectorAll('input[name="collection_ids"]');
+  const saveButton = formEl.querySelector('button[type="submit"]');
+  const errorEl = document.getElementById('savedCollectionError');
   const labelEl = document.getElementById('savedCollectionAssignLabel');
   const modal = modalEl ? new bootstrap.Modal(modalEl) : null;
 
@@ -168,16 +185,10 @@ document.addEventListener('DOMContentLoaded', function () {
       const selected = new Set((card.dataset.collectionIds || '').split(',').filter(Boolean));
       itemIdEl.value = button.dataset.savedItemId || '';
       labelEl.textContent = button.dataset.savedItemLabel || '';
-      choicesEl.innerHTML = '';
-      collectionsData.forEach(function (collection) {
-        const wrapper = document.createElement('label');
-        wrapper.className = 'd-flex align-items-center gap-2 border rounded px-2 py-2';
-        wrapper.innerHTML = '<input class="form-check-input mt-0" type="checkbox" value="' + collection.id + '" ' + (selected.has(String(collection.id)) ? 'checked' : '') + '> <span>' + collection.name + '</span>';
-        choicesEl.appendChild(wrapper);
+      errorEl.textContent = '';
+      choices.forEach(function (input) {
+        input.checked = selected.has(input.value);
       });
-      if (!collectionsData.length) {
-        choicesEl.innerHTML = '<div class="text-muted small">Önce en az bir koleksiyon oluştur.</div>';
-      }
       modal.show();
     });
   });
@@ -185,36 +196,50 @@ document.addEventListener('DOMContentLoaded', function () {
   formEl?.addEventListener('submit', async function (event) {
     event.preventDefault();
     const savedItemId = itemIdEl.value;
-    if (!savedItemId) return;
-    const formData = new FormData();
-    choicesEl.querySelectorAll('input[type="checkbox"]:checked').forEach(function (input) {
-      formData.append('collection_ids', input.value);
-    });
-    formData.append('csrfmiddlewaretoken', document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || document.querySelector('meta[name="csrf-token"]')?.content || '');
-
-    const response = await fetch('{% url "update_saved_item_collections" 0 %}'.replace('/0/', '/' + savedItemId + '/'), {
-      method: 'POST',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      body: formData,
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      if (typeof showToast === 'function') showToast(data.error || 'Koleksiyonlar güncellenemedi.', 'error');
-      return;
-    }
-
-    const card = document.querySelector('.collection-saved-card[data-saved-item-id="' + savedItemId + '"]');
-    if (card) {
-      card.dataset.collectionIds = data.collections.map(function (collection) { return collection.id; }).join(',');
-      const badges = card.querySelector('.collection-badges');
-      if (badges) {
-        badges.innerHTML = data.collections.length
-          ? data.collections.map(function (collection) { return '<span class="badge rounded-pill text-bg-light">' + collection.name + '</span>'; }).join('')
-          : '<span class="text-muted small">Henüz koleksiyona eklenmedi.</span>';
+    if (!savedItemId || saveButton.disabled) return;
+    saveButton.disabled = true;
+    errorEl.textContent = '';
+    try {
+      const response = await fetch('{% url "update_saved_item_collections" 0 %}'.replace('/0/', '/' + savedItemId + '/'), {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: new FormData(formEl),
+      });
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data.collections)) {
+        if (itemIdEl.value === savedItemId) {
+          errorEl.textContent = data.error || 'Koleksiyonlar güncellenemedi.';
+        }
+        return;
       }
+
+      const card = document.querySelector('.collection-saved-card[data-saved-item-id="' + savedItemId + '"]');
+      if (card) {
+        card.dataset.collectionIds = data.collections.map(collection => collection.id).join(',');
+        const badges = card.querySelector('.collection-badges');
+        badges.replaceChildren();
+        for (const collection of data.collections) {
+          const badge = document.createElement('span');
+          badge.className = 'badge rounded-pill text-bg-light';
+          badge.textContent = collection.name;
+          badges.appendChild(badge);
+        }
+        if (!data.collections.length) {
+          const empty = document.createElement('span');
+          empty.className = 'text-muted small';
+          empty.textContent = 'Henüz koleksiyona eklenmedi.';
+          badges.appendChild(empty);
+        }
+      }
+      if (itemIdEl.value === savedItemId) modal.hide();
+      if (typeof showToast === 'function') showToast('Koleksiyonlar güncellendi.', 'success');
+    } catch {
+      if (itemIdEl.value === savedItemId) {
+        errorEl.textContent = 'Kayıt doğrulanamadı. Lütfen tekrar deneyin.';
+      }
+    } finally {
+      saveButton.disabled = false;
     }
-    if (typeof showToast === 'function') showToast('Koleksiyonlar güncellendi.', 'success');
-    modal.hide();
   });
 });
 </script>

@@ -1,19 +1,21 @@
 """Private income and expense tracking used by the personal tracker."""
 
-import json
 from calendar import monthrange
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Max, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.dateparse import parse_date
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import MoneyCategory, MoneyTransaction
+from .tracker_inputs import request_payload, tracker_date
 
 
 DEFAULT_CATEGORIES = {
@@ -43,20 +45,14 @@ MAX_CATEGORIES = 50
 MAX_AMOUNT = Decimal('9999999999.99')
 
 
-def _request_payload(request):
-    try:
-        payload = json.loads(request.body.decode('utf-8'))
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
-
-
 def _selected_month(value):
     today = timezone.localdate()
     try:
         year, month = (int(part) for part in str(value or '').split('-', 1))
         selected = date(year, month, 1)
-    except (TypeError, ValueError):
+        if year < 1000:
+            return today.replace(day=1)
+    except (TypeError, ValueError, OverflowError):
         selected = today.replace(day=1)
     return min(selected, today.replace(day=1))
 
@@ -108,13 +104,14 @@ def _category_payload(category):
 
 
 def _transaction_payload(item):
+    category = item.category if item.category_id and item.category.user_id == item.user_id else None
     return {
         'id': item.id,
         'kind': item.kind,
         'amount': _money_string(item.amount),
         'date': item.date.isoformat(),
         'note': item.note,
-        'category': _category_payload(item.category) if item.category else None,
+        'category': _category_payload(category) if category else None,
     }
 
 
@@ -208,7 +205,7 @@ def _parse_amount(value):
         amount = Decimal(str(value).strip().replace(',', '.')).quantize(Decimal('0.01'))
     except (InvalidOperation, TypeError, ValueError):
         return None
-    if amount <= 0 or amount > MAX_AMOUNT:
+    if not amount.is_finite() or amount <= 0 or amount > MAX_AMOUNT:
         return None
     return amount
 
@@ -221,14 +218,18 @@ def _clean_transaction(user, payload):
     if amount is None:
         return None, 'Sıfırdan büyük, geçerli bir tutar girin.'
 
-    transaction_date = parse_date(str(payload.get('date', ''))) or timezone.localdate()
+    transaction_date = tracker_date(payload.get('date', timezone.localdate()))
+    if transaction_date is None:
+        return None, 'Geçerli bir işlem tarihi girin.'
     if transaction_date > timezone.localdate():
         return None, 'İleri tarihli para hareketi eklenemez.'
 
     try:
-        category_id = int(payload.get('categoryId') or 0)
-    except (TypeError, ValueError):
+        category_id = int(str(payload.get('categoryId')))
+    except (TypeError, ValueError, OverflowError):
         category_id = 0
+    if not 0 < category_id <= 2**63 - 1:
+        return None, 'Bu türe ait bir kategori seçin.'
     category = MoneyCategory.objects.filter(
         id=category_id,
         user=user,
@@ -256,6 +257,7 @@ def _money_response(request, message, month=None, status=200):
 
 @login_required
 @require_GET
+@never_cache
 def money_tracker_data(request):
     return JsonResponse({
         'ok': True,
@@ -266,7 +268,7 @@ def money_tracker_data(request):
 @login_required
 @require_POST
 def money_transaction_create(request):
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
     _ensure_default_categories(request.user)
@@ -281,7 +283,7 @@ def money_transaction_create(request):
 @require_POST
 def money_transaction_update(request, transaction_id):
     item = get_object_or_404(MoneyTransaction, id=transaction_id, user=request.user)
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
     cleaned, error = _clean_transaction(request.user, payload)
@@ -297,17 +299,23 @@ def money_transaction_update(request, transaction_id):
 @require_POST
 def money_transaction_delete(request, transaction_id):
     item = get_object_or_404(MoneyTransaction, id=transaction_id, user=request.user)
-    payload = _request_payload(request) or {}
+    payload = request_payload(request) if request.body else {}
+    if payload is None:
+        return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
     item.delete()
     return _money_response(request, 'Para hareketi silindi.', payload.get('month'))
 
 
 @login_required
 @require_POST
+@transaction.atomic
 def money_category_create(request):
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
+    # Serialize quota checks and category creation even when no row exists yet.
+    User.objects.select_for_update().only('pk').get(pk=request.user.pk)
+    _ensure_default_categories(request.user)
     if MoneyCategory.objects.filter(user=request.user).count() >= MAX_CATEGORIES:
         return JsonResponse({'error': f'En fazla {MAX_CATEGORIES} kategori ekleyebilirsiniz.'}, status=400)
 

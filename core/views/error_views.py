@@ -1,8 +1,9 @@
 """Error and debug-only preview views."""
 
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
+from django.views.decorators.cache import never_cache
 
 
 def custom_400_view(request, exception):
@@ -23,16 +24,29 @@ def custom_403_view(request, exception):
     return response
 
 
+def _server_error(request, template, status):
+    try:
+        return render(request, template, status=status)
+    except Exception:
+        # Context processors or the template engine itself may have caused the error.
+        # Keep this last resort independent of sessions, URLs, templates and the DB.
+        return HttpResponse(
+            '<!doctype html><html lang="tr"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            f'<title>Sunucu hatası</title><h1>Sunucu hatası ({status})</h1>'
+            '<p>Lütfen biraz sonra tekrar deneyin.</p><a href="/">Ana Sayfaya Dön</a></html>',
+            status=status,
+        )
+
+
+@never_cache
 def custom_500_view(request):
-    response = render(request, '500.html')
-    response.status_code = 500
-    return response
+    return _server_error(request, '500.html', 500)
 
 
+@never_cache
 def custom_502_view(request):
-    response = render(request, 'core/502.html')
-    response.status_code = 502
-    return response
+    return _server_error(request, 'core/502.html', 502)
 
 
 def _ensure_localhost_request(request):

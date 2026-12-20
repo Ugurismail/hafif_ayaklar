@@ -2,21 +2,21 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Prefetch, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
-from ..content_targets import owned_collections, public_content_target
+from ..content_targets import owned_collections, positive_object_id, public_content_target
 from ..models import Answer, Question, SavedCollection, SavedCollectionItem, SavedItem
 
 
 def _serialize_collections(user):
     collections = (
         SavedCollection.objects.filter(user=user)
-        .annotate(item_count=Count('items'))
+        .annotate(item_count=Count('items', filter=Q(items__saved_item__user=user)))
         .order_by('name', 'id')
     )
     return [
@@ -54,13 +54,12 @@ def saved_item_collection_options(request):
             content_type=content_type_obj,
             object_id=object_id,
         )
-        .prefetch_related('collection_links__collection')
         .first()
     )
 
     selected_ids = set()
     if saved_item:
-        selected_ids = {link.collection_id for link in saved_item.collection_links.all()}
+        selected_ids = set(saved_item.collection_links.values_list('collection_id', flat=True))
 
     save_count = SavedItem.objects.filter(
         content_type=content_type_obj,
@@ -83,16 +82,28 @@ def saved_item_collection_options(request):
 
 
 @login_required
+@never_cache
 def saved_collections_home(request):
     q = request.GET.get('q', '').strip()
-    collection_id = request.GET.get('collection', '').strip()
+    raw_id = request.GET.get('collection', '').strip()
+    try:
+        collection_id = positive_object_id(raw_id) if raw_id else None
+    except ValueError:
+        return redirect('saved_collections_home')
 
     question_ct = ContentType.objects.get_for_model(Question)
     answer_ct = ContentType.objects.get_for_model(Answer)
 
-    saved_items_qs = SavedItem.objects.filter(user=request.user).select_related('content_type').prefetch_related('collection_links__collection').order_by('-saved_at')
-    if collection_id.isdigit():
-        saved_items_qs = saved_items_qs.filter(collection_links__collection_id=int(collection_id), collection_links__collection__user=request.user)
+    links = SavedCollectionItem.objects.filter(collection__user=request.user).select_related('collection')
+    saved_items_qs = (
+        SavedItem.objects.filter(user=request.user)
+        .prefetch_related(Prefetch('collection_links', queryset=links, to_attr='owned_links'))
+        .order_by('-saved_at', '-id')
+    )
+    if collection_id is not None:
+        saved_items_qs = saved_items_qs.filter(
+            collection_links__collection_id=collection_id, collection_links__collection__user=request.user,
+        )
 
     saved_items = list(saved_items_qs)
     question_ids = [item.object_id for item in saved_items if item.content_type_id == question_ct.id]
@@ -116,7 +127,7 @@ def saved_collections_home(request):
                 'object': obj,
                 'text': text,
                 'detail_url': reverse('question_detail', args=[obj.slug]),
-                'collections': [link.collection for link in item.collection_links.all()],
+                'collections': [link.collection for link in item.owned_links],
             })
         elif item.content_type_id == answer_ct.id:
             obj = answer_map.get(item.object_id)
@@ -132,13 +143,13 @@ def saved_collections_home(request):
                 'text': obj.answer_text,
                 'detail_url': reverse('single_answer', args=[obj.question.slug, obj.id]),
                 'question_url': reverse('question_detail', args=[obj.question.slug]),
-                'collections': [link.collection for link in item.collection_links.all()],
+                'collections': [link.collection for link in item.owned_links],
             })
 
     context = {
         'collections': _serialize_collections(request.user),
         'saved_items': rendered_items,
-        'selected_collection_id': int(collection_id) if collection_id.isdigit() else None,
+        'selected_collection_id': collection_id,
         'search_query': q,
     }
     return render(request, 'core/saved_collections.html', context)

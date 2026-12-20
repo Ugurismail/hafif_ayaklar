@@ -7,6 +7,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
+from django.db import transaction
 from django.db.models import Q
 
 from ..models import Notification, QuestionFollow, AnswerFollow, Question, Answer
@@ -102,6 +103,7 @@ def get_unread_notification_count(request):
 
 @login_required
 @require_POST
+@transaction.atomic
 def follow_question(request, question_id):
     """
     Follow a question

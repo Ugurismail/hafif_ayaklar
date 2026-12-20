@@ -1,10 +1,10 @@
 """Private habit tracking dashboard and JSON actions."""
 
-import json
 import re
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Max
@@ -12,9 +12,11 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_time
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from ..models import Habit, HabitEntry
+from .tracker_inputs import request_payload, tracker_date
 
 
 HABIT_COLOR_PALETTE = [
@@ -46,24 +48,16 @@ MONTH_NAMES = (
 )
 
 
-def _request_payload(request):
-    try:
-        payload = json.loads(request.body.decode('utf-8'))
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        return None
-    return payload if isinstance(payload, dict) else None
-
-
 def _selected_date(value):
     today = timezone.localdate()
-    parsed = parse_date(str(value or '')) or today
+    parsed = tracker_date(value) or today
     return min(parsed, today)
 
 
 def _selected_range(value):
     try:
         range_days = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 30
     return range_days if range_days in HABIT_RANGES else 30
 
@@ -346,20 +340,25 @@ def _clean_habit_payload(payload):
 
     try:
         target = int(payload.get('target', 1))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None, 'Günlük hedef sayı olmalıdır.'
     if not 1 <= target <= 999:
         return None, 'Günlük hedef 1 ile 999 arasında olmalıdır.'
 
     unit = str(payload.get('unit', '')).strip()[:18] or 'kez'
-    start_date = parse_date(str(payload.get('startDate', ''))) or timezone.localdate()
+    start_date = tracker_date(payload.get('startDate', timezone.localdate()))
+    if start_date is None:
+        return None, 'Geçerli bir başlangıç tarihi girin.'
     if start_date > timezone.localdate():
         return None, 'Başlangıç tarihi gelecekte olamaz.'
 
     reminder_enabled = payload.get('reminderEnabled') is True
     reminder_time = None
     if reminder_enabled:
-        reminder_time = parse_time(str(payload.get('reminderTime', '')).strip())
+        try:
+            reminder_time = parse_time(str(payload.get('reminderTime', '')).strip())
+        except ValueError:
+            reminder_time = None
         if reminder_time is None:
             return None, 'Hatırlatma için geçerli bir saat seçin.'
         reminder_time = reminder_time.replace(second=0, microsecond=0)
@@ -380,7 +379,7 @@ def _clean_habit_payload(payload):
 
 
 def _response_with_dashboard(request, message, status=200):
-    payload = _request_payload(request) or {}
+    payload = request_payload(request) or {}
     return JsonResponse({
         'ok': True,
         'message': message,
@@ -393,6 +392,7 @@ def _response_with_dashboard(request, message, status=200):
 
 
 @login_required
+@never_cache
 def habit_tracker(request):
     selected_date = _selected_date(request.GET.get('date'))
     range_days = _selected_range(request.GET.get('range'))
@@ -405,6 +405,7 @@ def habit_tracker(request):
 
 @login_required
 @require_GET
+@never_cache
 def habit_tracker_data(request):
     return JsonResponse({
         'ok': True,
@@ -419,18 +420,20 @@ def habit_tracker_data(request):
 @login_required
 @require_POST
 def habit_create(request):
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
-    if Habit.objects.filter(user=request.user, is_archived=False).count() >= MAX_ACTIVE_HABITS:
-        return JsonResponse({'error': f'En fazla {MAX_ACTIVE_HABITS} aktif alışkanlık ekleyebilirsiniz.'}, status=400)
-
     cleaned, error = _clean_habit_payload(payload)
     if error:
         return JsonResponse({'error': error}, status=400)
 
-    max_position = Habit.objects.filter(user=request.user).aggregate(Max('position'))['position__max'] or 0
-    Habit.objects.create(user=request.user, position=max_position + 1, **cleaned)
+    with transaction.atomic():
+        User.objects.select_for_update().only('pk').get(pk=request.user.pk)
+        if Habit.objects.filter(user=request.user, is_archived=False).count() >= MAX_ACTIVE_HABITS:
+            return JsonResponse({'error': f'En fazla {MAX_ACTIVE_HABITS} aktif alışkanlık ekleyebilirsiniz.'}, status=400)
+
+        max_position = Habit.objects.filter(user=request.user).aggregate(Max('position'))['position__max'] or 0
+        Habit.objects.create(user=request.user, position=max_position + 1, **cleaned)
     cache.delete_many([
         f'navbar-status:{request.user.id}',
         f'habit-reminder-check:{request.user.id}',
@@ -444,7 +447,7 @@ def habit_update(request, habit_id):
     habit = get_object_or_404(Habit, id=habit_id, user=request.user)
     if habit.is_archived:
         return JsonResponse({'error': 'Arşivlenmiş alışkanlığı önce geri yükleyin.'}, status=400)
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
 
@@ -464,17 +467,22 @@ def habit_update(request, habit_id):
 @login_required
 @require_POST
 def habit_log(request, habit_id):
-    habit = get_object_or_404(Habit, id=habit_id, user=request.user, is_archived=False)
-    payload = _request_payload(request)
+    payload = request_payload(request)
     if payload is None:
         return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
 
-    selected_date = _selected_date(payload.get('date'))
-    if not habit.is_scheduled_for(selected_date):
-        return JsonResponse({'error': 'Bu alışkanlık seçilen gün için planlı değil.'}, status=400)
+    selected_date = tracker_date(payload.get('date', timezone.localdate()))
+    if selected_date is None or selected_date > timezone.localdate():
+        return JsonResponse({'error': 'Geçerli bir kayıt tarihi girin.'}, status=400)
 
     action = str(payload.get('action', 'toggle')).strip()
     with transaction.atomic():
+        # Lock the parent as well: the first two increments have no entry to lock.
+        habit = get_object_or_404(
+            Habit.objects.select_for_update(), id=habit_id, user=request.user, is_archived=False,
+        )
+        if not habit.is_scheduled_for(selected_date):
+            return JsonResponse({'error': 'Bu alışkanlık seçilen gün için planlı değil.'}, status=400)
         entry = HabitEntry.objects.select_for_update().filter(
             habit=habit,
             date=selected_date,
@@ -491,7 +499,7 @@ def habit_log(request, habit_id):
         elif action in {'set', 'set_day'}:
             try:
                 new_value = int(payload.get('value', 0))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return JsonResponse({'error': 'Değer sayı olmalıdır.'}, status=400)
             new_value = max(0, min(MAX_ENTRY_VALUE, new_value))
         else:
@@ -500,7 +508,7 @@ def habit_log(request, habit_id):
         if action == 'set_day':
             try:
                 daily_target = int(payload.get('target', habit.target))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 return JsonResponse({'error': 'Günlük hedef sayı olmalıdır.'}, status=400)
             if not 1 <= daily_target <= MAX_ENTRY_VALUE:
                 return JsonResponse({'error': f'Günlük hedef 1 ile {MAX_ENTRY_VALUE} arasında olmalıdır.'}, status=400)
@@ -538,24 +546,30 @@ def habit_log(request, habit_id):
 @login_required
 @require_POST
 def habit_archive(request, habit_id):
-    habit = get_object_or_404(Habit, id=habit_id, user=request.user)
-    if habit.is_archived:
-        if Habit.objects.filter(user=request.user, is_archived=False).count() >= MAX_ACTIVE_HABITS:
-            return JsonResponse({'error': 'Aktif alışkanlık sınırına ulaştınız.'}, status=400)
-        habit.is_archived = False
-        habit.archived_at = None
-        message = 'Alışkanlık geri yüklendi.'
-    else:
-        habit.is_archived = True
-        habit.archived_at = timezone.now()
-        message = 'Alışkanlık arşivlendi.'
-    habit.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
+    if request.body and request_payload(request) is None:
+        return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
+    with transaction.atomic():
+        User.objects.select_for_update().only('pk').get(pk=request.user.pk)
+        habit = get_object_or_404(Habit.objects.select_for_update(), id=habit_id, user=request.user)
+        if habit.is_archived:
+            if Habit.objects.filter(user=request.user, is_archived=False).count() >= MAX_ACTIVE_HABITS:
+                return JsonResponse({'error': 'Aktif alışkanlık sınırına ulaştınız.'}, status=400)
+            habit.is_archived = False
+            habit.archived_at = None
+            message = 'Alışkanlık geri yüklendi.'
+        else:
+            habit.is_archived = True
+            habit.archived_at = timezone.now()
+            message = 'Alışkanlık arşivlendi.'
+        habit.save(update_fields=['is_archived', 'archived_at', 'updated_at'])
     return _response_with_dashboard(request, message)
 
 
 @login_required
 @require_POST
 def habit_delete(request, habit_id):
+    if request.body and request_payload(request) is None:
+        return JsonResponse({'error': 'Geçersiz veri.'}, status=400)
     habit = get_object_or_404(Habit, id=habit_id, user=request.user)
     habit.delete()
     return _response_with_dashboard(request, 'Alışkanlık kalıcı olarak silindi.')
