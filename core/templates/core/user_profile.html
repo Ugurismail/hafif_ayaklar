@@ -53,7 +53,7 @@
 {% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-navigation7">
+<link rel="stylesheet" href="{% static 'css/profile.css' %}?v={{ STATIC_ASSET_VERSION }}-navigation8">
 <link rel="stylesheet" href="{% static 'css/invitation_transfer.css' %}?v={{ STATIC_ASSET_VERSION }}-2">
 {% endblock %}
 
@@ -2102,15 +2102,6 @@ function debounce(func, delay) {
   });
 
 	  // Pagination ile entry'leri yükle
-	  function escapeHtml(value) {
-	    return String(value)
-	      .replace(/&/g, '&amp;')
-	      .replace(/</g, '&lt;')
-	      .replace(/>/g, '&gt;')
-	      .replace(/"/g, '&quot;')
-	      .replace(/'/g, '&#39;');
-	  }
-
 	  function loadUserEntries(append = false) {
 	    const container = document.getElementById('entriesContainer');
     const requestId = ++entriesRequestId;

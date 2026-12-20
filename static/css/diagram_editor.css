@@ -15,7 +15,7 @@ body.diagram-modal-open .floating-tools {
 .diagram-editor-dialog {
     width: calc(100vw - 8px);
     max-width: none;
-    height: calc(100vh - 8px);
+    height: calc(var(--modal-visible-height, 100vh) - 8px);
     margin: 4px auto;
 }
 
@@ -1588,7 +1588,7 @@ body.diagram-modal-open .floating-tools {
 
 @media (max-width: 991.98px) {
     .diagram-editor-modal {
-        height: 100vh;
+        height: 100%;
     }
 
     .diagram-editor-modal > .modal-body {

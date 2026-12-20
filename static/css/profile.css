@@ -273,20 +273,6 @@ html {
     transform: translateY(-2px);
 }
 
-/* ========== Search Input Enhancement ========== */
-.search-input-wrapper {
-    position: relative;
-}
-
-.search-input-wrapper input {
-    padding-left: 2.5rem;
-    transition: all 0.3s ease;
-}
-
-.search-input-wrapper input:focus {
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--button-background-color) 25%, transparent);
-}
-
 /* ========== Table Enhancements ========== */
 .custom-table {
     border-radius: 12px;
@@ -434,33 +420,11 @@ a:hover {
     }
 }
 
-/* ========== Subtle Gradient Overlays ========== */
-.gradient-overlay {
-    position: relative;
-}
-
-.gradient-overlay::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: linear-gradient(135deg, color-mix(in srgb, var(--button-background-color) 2%, transparent) 0%, transparent 100%);
-    pointer-events: none;
-    border-radius: inherit;
-}
-
 /* ========== Loading State (for dynamic content) ========== */
 .loading {
     opacity: 0.6;
     pointer-events: none;
     transition: opacity 0.3s ease;
-}
-
-/* ========== Improved Spacing ========== */
-.section-spacing {
-    margin-bottom: 2rem;
 }
 
 /* ========== Enhanced Typography ========== */
@@ -480,10 +444,6 @@ h4, h5, h6 {
 
 .shadow-medium {
     box-shadow: 0 4px 16px color-mix(in srgb, var(--text-color) 18%, transparent);
-}
-
-.shadow-strong {
-    box-shadow: 0 8px 24px color-mix(in srgb, var(--text-color) 24%, transparent);
 }
 
 /* ========== Entry Download Workspace ========== */
