@@ -1,0 +1,39 @@
+#mainContent .appearance {
+    --edge:color-mix(in srgb,var(--text-color) 20%,transparent);
+    --tone:color-mix(in srgb,var(--text-color) 72%,var(--background-color));
+    --sheet:var(--content-background-color);
+    --mark:var(--link-color);
+    max-width:940px;width:100%;margin:clamp(16px,3vw,44px) 0 64px;
+    color:var(--text-color);font:16px/1.45 system-ui,sans-serif;
+}
+#mainContent .appearance h1 {font:600 clamp(32px,3.4vw,46px)/1.12 var(--display,var(--body-font-family)),Georgia,serif;letter-spacing:-.03em;margin:0 0 22px;color:inherit}
+#appearance-form .style-options,#appearance-form .font-choices {display:grid;grid-template-columns:1fr 1.25fr;gap:16px;min-width:0}
+#appearance-form .style-options {margin:24px 0 16px}
+#appearance-form .font-choices {grid-template-columns:1fr 104px}
+#appearance-form .style-options > *,#appearance-form .font-face {min-width:0}
+#mainContent #appearance-form .style-options :is(select,input[type=number]) {
+    border:1px solid var(--edge)!important;background-color:var(--sheet)!important;
+    color:inherit!important;min-width:0;width:100%;height:44px;padding:6px 12px;font:16px system-ui,sans-serif;
+    border-radius:8px;appearance:auto;background-image:none;
+}
+#appearance-form summary {padding:12px 0;font-weight:500;font-size:15px;cursor:pointer}
+#appearance-form .color-panel .card {background:var(--sheet);border-radius:10px;box-shadow:none;border:1px solid var(--edge)}
+#appearance-form .color-panel h4 {font:600 18px system-ui,sans-serif;color:inherit;margin-bottom:16px}
+#appearance-form .color-panel .row>div {width:50%;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#appearance-form .color-panel label {font-weight:400;margin:0}
+#appearance-form .color-panel input[type=color] {flex:none;width:50px;height:38px;padding:3px;border-color:var(--edge);cursor:pointer}
+#appearance-form .appearance-actions {display:flex;gap:12px;padding-top:16px;border-top:1px solid var(--edge)}
+#appearance-form .appearance-actions .btn {border-radius:8px;padding:10px 20px;font:600 15px system-ui,sans-serif}
+#appearance-form .appearance-actions [name=reset] {background:none!important;border-color:transparent!important;color:var(--tone)!important;font-weight:400;padding-inline:6px}
+#appearance-form .appearance-actions [name=reset]:hover {text-decoration:underline}
+@media(max-width:700px) {
+    #appearance-form .style-options {grid-template-columns:100%;gap:10px;margin:16px 0}
+    #appearance-form .font-choices {gap:10px;grid-template-columns:1fr 92px}
+    #appearance-form .color-panel .row>div {width:100%}
+    #appearance-form .appearance-actions {gap:6px}
+    #appearance-form .appearance-actions .btn {font-size:14px}
+}
+#mainContent #appearance-form .style-options #font_family {
+    font-family:var(--body-font-family),Georgia,serif;
+    font-size:clamp(16px,var(--font-size),22px);
+}

@@ -7,17 +7,22 @@ from django.utils.functional import SimpleLazyObject
 def navbar_unread_counts(request):
     if not request.user.is_authenticated:
         return {}
+    from django.db.models import Count, Subquery
     from .models import Message, Notification
+    from django.contrib.auth.models import User
 
-    # Preview templates do not use the navbar; query only when a badge is rendered.
+    # Read both badges in a single round trip, only if the navbar is rendered.
+    def count_for(model):
+        return Subquery(model.objects.filter(recipient=request.user, is_read=False)
+                        .order_by().values('recipient_id').annotate(n=Count('pk')).values('n'))
+
+    counts = SimpleLazyObject(lambda: User.objects.filter(pk=request.user.pk)
+        .values(notices=count_for(Notification), messages=count_for(Message)).get())
     return {
-        'unread_notification_count': SimpleLazyObject(
-            lambda: Notification.objects.filter(recipient=request.user, is_read=False).count()
-        ),
-        'unread_message_count': SimpleLazyObject(
-            lambda: Message.objects.filter(recipient=request.user, is_read=False).count()
-        ),
+        'unread_notification_count': SimpleLazyObject(lambda: counts['notices'] or 0),
+        'unread_message_count': SimpleLazyObject(lambda: counts['messages'] or 0),
     }
+
 
 def static_asset_version(request):
     return {'STATIC_ASSET_VERSION': getattr(settings, 'STATIC_ASSET_VERSION', '1')}

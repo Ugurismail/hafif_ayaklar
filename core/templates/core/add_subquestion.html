@@ -7,7 +7,7 @@
         <div class="col-md-10">
           <div class="card">
               <div class="card-header">
-                  <h3>Alt Soru Ekle</h3>
+                  <h3>Alt Soru/başlık Ekle</h3>
               </div>
               <div class="card-body">
                   <form method="post">
@@ -358,9 +358,9 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
 
     if (!questionText && !answerText) {
         if (typeof showToast === 'function') {
-            showToast('Başlık veya içerik boş olamaz!', 'warning');
+            showToast('Soru/başlık veya içerik boş olamaz!', 'warning');
         } else {
-            alert('Başlık veya içerik boş olamaz!');
+            alert('Soru/başlık veya içerik boş olamaz!');
         }
         return;
     }

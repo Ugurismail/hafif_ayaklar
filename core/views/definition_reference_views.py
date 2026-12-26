@@ -123,23 +123,20 @@ def edit_definition(request, definition_id):
             data = json.loads(request.body.decode('utf-8'))
         else:
             data = request.POST
+        original = definition.definition_text
         form = DefinitionForm(data, instance=definition)
         if form.is_valid():
-            form.save()
-            # Tanı nesnesini DB'den tazeleyelim
-            definition.refresh_from_db()
-            if definition.answer:
-                definition.answer.answer_text = definition.definition_text
-                definition.answer.save()
-            else:
-                # Eğer tanıya bağlı Answer yoksa yeni oluştur
-                new_answer = Answer.objects.create(
-                    question=definition.question,
-                    user=definition.user,
-                    answer_text=definition.definition_text
-                )
-                definition.answer = new_answer
-                definition.save()
+            with transaction.atomic():
+                definition = form.save()
+                if definition.answer_id and original:
+                    answer = Answer.objects.select_for_update().filter(
+                        pk=definition.answer_id, user=request.user, question=definition.question,
+                    ).first()
+                    if answer and answer.answer_text.count(original) == 1:
+                        answer.answer_text = answer.answer_text.replace(original, definition.definition_text, 1)
+                        answer.save(update_fields=['answer_text'])
+                    else:
+                        messages.warning(request, 'Tanımın metindeki yeri belirsiz. Girdi değiştirilmedi.')
             messages.success(request, 'Tanım güncellendi.')
             # Değişikliklerin hemen görünmesi için, düzenlemeden sonra ilgili soru detayına yönlendirebilirsiniz:
             return redirect('question_detail', slug=definition.question.slug)

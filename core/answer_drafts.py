@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils.cache import add_never_cache_headers
 from django.shortcuts import render
 
-from .models import Kenarda
+from .models import Definition, Kenarda
 from .reference_history import bind_reference_history
 
 
@@ -57,6 +57,16 @@ def render_editor(request, template, context):
 
 
 def finish_publication(request, answer, *, editing=False):
+    # A definition can be linked to a single published answer.
+    if not editing:
+        pk = draft_pk(request.POST.get('inserted_definition'))
+        if pk:
+            definition = Definition.objects.select_for_update().filter(
+                pk=pk, user=request.user, question=answer.question, answer=None,
+            ).first()
+            if definition and definition.definition_text in answer.answer_text:
+                definition.answer = answer
+                definition.save(update_fields=['answer'])
     draft = selected_draft(request, answer.question, answer if editing else None, lock=True)
     bind_reference_history(request.user, {'reference_context': request.POST.get('reference_context')},
                            answer=answer, prior_draft=draft)

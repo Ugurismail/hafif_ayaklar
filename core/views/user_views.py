@@ -9,7 +9,6 @@ User-related views
 - update_profile_photo
 - get_user_id
 - get_user_color
-- get_top_words
 - get_invitation_tree
 - get_user_questions
 """
@@ -25,7 +24,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.contrib.contenttypes.models import ContentType
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.db import transaction
-from django.db.models import Q, Count, Sum
+from django.db.models import Q, Count, Sum, OuterRef, Subquery
 from django.db.models.functions import Lower
 from django.http import JsonResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
@@ -69,37 +68,8 @@ def profile(request):
     if not request.user.is_authenticated:
         return _redirect_profile_login(request)
 
-    user = request.user
-    user_profile = user.userprofile
-
-    # Kullanıcının soruları ve yanıtları
-    questions = Question.objects.filter(user=user)
-    answers = Answer.objects.filter(user=user)
-
-    # Takipçi ve takip edilen sayıları
-    follower_count = user_profile.followers.count()
-    following_count = user_profile.following.count()
-
-    # Sabitlenmiş giriş (pinned_entry)
-    try:
-        pinned_entry = PinnedEntry.objects.get(user=user)
-    except PinnedEntry.DoesNotExist:
-        pinned_entry = None
-
-    # En çok kullanılan kelimeler
-    top_words = get_top_words(user)
-
-    context = {
-        'profile_user': user,
-        'user_profile': user_profile,
-        'questions': questions,
-        'answers': answers,
-        'follower_count': follower_count,
-        'following_count': following_count,
-        'pinned_entry': pinned_entry,
-        'top_words': top_words,
-    }
-    return redirect('user_profile', username=request.user.username)
+    target = reverse('user_profile', args=[request.user.username])
+    return redirect(f'{target}?{request.GET.urlencode()}' if request.GET else target)
 
 
 def public_author(request, user_id):
@@ -121,10 +91,21 @@ def public_author(request, user_id):
 
 
 def user_profile(request, username):
-    profile_user = get_object_or_404(User.objects.select_related('userprofile'), username=username, is_active=True)
+    # Independent counts avoid joining the two follow lists into a cross product.
+    def follow_count(field):
+        links = UserProfile.following.through.objects.filter(**{field: OuterRef('userprofile__pk')})
+        return Subquery(links.values(field).annotate(n=Count('pk')).values('n'))
+
+    profiles = User.objects.select_related('userprofile').annotate(
+        followers_total=follow_count('to_userprofile_id'),
+        following_total=follow_count('from_userprofile_id'),
+    )
+    profile_user = get_object_or_404(profiles, username=username, is_active=True)
     user_profile = profile_user.userprofile
     active_tab = request.GET.get('tab', 'girdiler')
     is_own_profile = (request.user == profile_user)
+    if is_own_profile:
+        request.user.userprofile = user_profile
     if request.method == 'POST' and not is_own_profile:
         return HttpResponseForbidden()
     if active_tab in {'kaydedilenler', 'davetler', 'davet_aagac'} and not is_own_profile:
@@ -187,8 +168,8 @@ def user_profile(request, username):
     context['profile_photo_url'] = profile_photo_url
 
     # Takip ve takipçi sayısı
-    context['follower_count'] = user_profile.followers.count()
-    context['following_count'] = user_profile.following.count()
+    context['follower_count'] = profile_user.followers_total or 0
+    context['following_count'] = profile_user.following_total or 0
     context['is_following'] = (
         request.user.is_authenticated and
         request.user != profile_user and
@@ -382,12 +363,6 @@ def user_profile(request, username):
         # Tek kelime ekleme (eski mantık)
         exclude_word = normalize_word(request.GET.get('exclude_word', ''))
 
-        vote_totals = [
-            qs.aggregate(up=Sum('upvotes', default=0), down=Sum('downvotes', default=0))
-            for qs in (questions_list, answers_list)
-        ]
-        total_upvotes = sum(row['up'] for row in vote_totals)
-        total_downvotes = sum(row['down'] for row in vote_totals)
         if exclude_word:
             exclude_words_set.add(exclude_word)
 
@@ -410,39 +385,6 @@ def user_profile(request, username):
         if search_word:
             search_word_count = all_word_counts.get(search_word, 0)
 
-        content_type_question = ContentType.objects.get_for_model(Question)
-        content_type_answer = ContentType.objects.get_for_model(Answer)
-        total_saves = SavedItem.objects.filter(
-            Q(content_type=content_type_question, object_id__in=questions_list) |
-            Q(content_type=content_type_answer, object_id__in=answers_list)
-        ).count()
-
-        answers_list = answers_list.select_related('question')
-        most_upvoted_question = questions_list.order_by('-upvotes').first()
-        most_upvoted_answer = answers_list.order_by('-upvotes').first()
-        most_upvoted_entry = max(
-            (e for e in [most_upvoted_question, most_upvoted_answer] if e),
-            key=lambda x: x.upvotes,
-            default=None
-        )
-        most_downvoted_question = questions_list.order_by('-downvotes').first()
-        most_downvoted_answer = answers_list.order_by('-downvotes').first()
-        most_downvoted_entry = max(
-            (e for e in [most_downvoted_question, most_downvoted_answer] if e),
-            key=lambda x: x.downvotes,
-            default=None
-        )
-        most_saved_question = questions_list.annotate(save_count=Count('saveditem')).order_by('-save_count').first()
-        most_saved_answer = answers_list.annotate(save_count=Count('saveditem')).order_by('-save_count').first()
-        most_saved_entry = max(
-            (e for e in [most_saved_question, most_saved_answer] if e),
-            key=lambda x: getattr(x, 'save_count', 0),
-            default=None
-        )
-
-        # Kaynak sayısı
-        total_references = Reference.objects.filter(created_by=profile_user).count()
-
         context.update({
             'total_words': total_words,
             'total_chars': total_chars,
@@ -453,14 +395,56 @@ def user_profile(request, username):
             'exclude_words_list': exclude_words_list,
             'search_word': search_word,
             'search_word_count': search_word_count,
-            'total_upvotes': total_upvotes,
-            'total_downvotes': total_downvotes,
-            'total_saves': total_saves,
-            'most_upvoted_entry': most_upvoted_entry,
-            'most_downvoted_entry': most_downvoted_entry,
-            'most_saved_entry': most_saved_entry,
-            'total_references': total_references,
         })
+        if active_tab == 'istatistikler':
+            vote_totals = [
+                qs.aggregate(up=Sum('upvotes', default=0), down=Sum('downvotes', default=0))
+                for qs in (questions_list, answers_list)
+            ]
+            total_upvotes = sum(row['up'] for row in vote_totals)
+            total_downvotes = sum(row['down'] for row in vote_totals)
+            content_type_question = ContentType.objects.get_for_model(Question)
+            content_type_answer = ContentType.objects.get_for_model(Answer)
+            total_saves = SavedItem.objects.filter(
+                Q(content_type=content_type_question, object_id__in=questions_list) |
+                Q(content_type=content_type_answer, object_id__in=answers_list)
+            ).count()
+
+            answers_list = answers_list.select_related('question')
+            most_upvoted_question = questions_list.order_by('-upvotes').first()
+            most_upvoted_answer = answers_list.order_by('-upvotes').first()
+            most_upvoted_entry = max(
+                (e for e in [most_upvoted_question, most_upvoted_answer] if e),
+                key=lambda x: x.upvotes,
+                default=None
+            )
+            most_downvoted_question = questions_list.order_by('-downvotes').first()
+            most_downvoted_answer = answers_list.order_by('-downvotes').first()
+            most_downvoted_entry = max(
+                (e for e in [most_downvoted_question, most_downvoted_answer] if e),
+                key=lambda x: x.downvotes,
+                default=None
+            )
+            most_saved_question = questions_list.annotate(save_count=Count('saveditem')).order_by('-save_count').first()
+            most_saved_answer = answers_list.annotate(save_count=Count('saveditem')).order_by('-save_count').first()
+            most_saved_entry = max(
+                (e for e in [most_saved_question, most_saved_answer] if e),
+                key=lambda x: getattr(x, 'save_count', 0),
+                default=None
+            )
+
+            # Kaynak sayısı
+            total_references = Reference.objects.filter(created_by=profile_user).count()
+
+            context.update({
+                'total_upvotes': total_upvotes,
+                'total_downvotes': total_downvotes,
+                'total_saves': total_saves,
+                'most_upvoted_entry': most_upvoted_entry,
+                'most_downvoted_entry': most_downvoted_entry,
+                'most_saved_entry': most_saved_entry,
+                'total_references': total_references,
+            })
 
     if active_tab == 'davetler' and is_own_profile:
         invitations = list(Invitation.objects.filter(
@@ -699,18 +683,6 @@ def get_user_color(user_id):
     rgb = colorsys.hsv_to_rgb(hue / 360, 0.5, 0.95)
     hex_color = '#%02x%02x%02x' % (int(rgb[0]*255), int(rgb[1]*255), int(rgb[2]*255))
     return hex_color
-
-
-def get_top_words(user):
-    answers = Answer.objects.filter(user=user)
-    questions = Question.objects.filter(user=user)
-
-    text = ' '.join([a.answer_text for a in answers] + [q.question_text for q in questions])
-    words = re.findall(r'\w+', text.lower())
-    word_counts = Counter(words)
-    top_words = word_counts.most_common(10)
-
-    return top_words
 
 
 def get_invitation_tree(user):

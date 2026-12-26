@@ -13,8 +13,8 @@
     <div class="row">
         {% include 'core/_left_sidebar.html' %}
         <div class="col-md-10">
-            <h2>"{{ query }}" başlığı oluştur</h2>
-            <p>Bu başlık altında ilk yanıtı siz yazabilirsiniz:</p>
+            <h2>"{{ query }}" soruyu/başlığı oluştur</h2>
+            <p>Bu soru/başlık altında ilk yanıtı siz yazabilirsiniz:</p>
             <form method="post" id="questionForm">
                 {% csrf_token %}
                 <div class="form-group mt-3">
@@ -331,9 +331,9 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
 
     if (!questionText && !answerText) {
         if (typeof showToast === 'function') {
-            showToast('Başlık veya içerik boş olamaz!', 'warning');
+            showToast('Soru/başlık veya içerik boş olamaz!', 'warning');
         } else {
-            alert('Başlık veya içerik boş olamaz!');
+            alert('Soru/başlık veya içerik boş olamaz!');
         }
         return;
     }
@@ -348,8 +348,8 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
             reference_context: document.querySelector('[name="reference_context"]')?.value || '',
             title: questionText,
             content: answerText,
-            question_id: null,  // Yeni başlık için question_id yok
-            draft_source: 'question_from_search'  // Aramadan soru olarak işaretle
+            question_id: null,  // Yeni soru/başlık için question_id yok
+            draft_source: 'question_from_search'  // Aramadan soru/başlık olarak işaretle
         })
     })
     .then(r => r.json())

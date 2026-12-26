@@ -9,9 +9,13 @@
         <div class="col-md-10">
             <div class="card">
                 <div class="card-header">
-                    <h3>Başlangıç Sorusu Ekle</h3>
+                    <h3>Başlangıç Sorusu/başlığı Ekle</h3>
                 </div>
                 <div class="card-body">
+                    <aside class="starting-notice" data-starting-notice="{{ user.pk }}">
+                        <p>Buradan sadece haritada görünmesini istediğiniz ve alt soru/başlık ekleyerek bir ağ oluşturacağınız soruları/başlıkları açın. Normal soruları/başlıkları arama bölümüne yazarak açabilirsiniz.</p>
+                        <button type="button" class="btn btn-theme-secondary">Okudum, anladım. Buradan normal soru/başlık açmayacağım.</button>
+                    </aside>
                     <form method="post" id="questionForm">
                         {% csrf_token %}
                         <div class="form-group">
@@ -359,9 +363,9 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
 
     if (!questionText && !answerText) {
         if (typeof showToast === 'function') {
-            showToast('Başlık veya içerik boş olamaz!', 'warning');
+            showToast('Soru/başlık veya içerik boş olamaz!', 'warning');
         } else {
-            alert('Başlık veya içerik boş olamaz!');
+            alert('Soru/başlık veya içerik boş olamaz!');
         }
         return;
     }
@@ -376,8 +380,8 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
             reference_context: document.querySelector('[name="reference_context"]')?.value || '',
             title: questionText,
             content: answerText,
-            question_id: null,  // Yeni başlık için question_id yok
-            draft_source: 'starting_question'  // Başlangıç sorusu olarak işaretle
+            question_id: null,  // Yeni soru/başlık için question_id yok
+            draft_source: 'starting_question'  // Başlangıç sorusu/başlığı olarak işaretle
         })
     })
     .then(r => r.json())

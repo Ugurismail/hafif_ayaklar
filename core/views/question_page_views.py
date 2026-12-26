@@ -100,9 +100,6 @@ def question_detail(request, slug):
     else:
         form = AnswerForm()
 
-    saved_questions, question_counts = VoteSaveService.get_save_info([question], request.user, Question)
-    user_has_saved_question = question.pk in saved_questions
-    question_save_count = question_counts.get(question.pk, 0)
     VoteSaveService.annotate_user_votes(answers_page, request.user, Answer)
     saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(answers_page, request.user, Answer)
 
@@ -152,8 +149,6 @@ def question_detail(request, slug):
         'form': form,
         **left_context,
         'answers_page': answers_page,
-        'user_has_saved_question': user_has_saved_question,
-        'question_save_count': question_save_count,
         'saved_answer_ids': list(saved_answer_ids),
         'answer_save_dict': answer_save_dict,
         'my_answers': my_answers,
@@ -428,7 +423,7 @@ def add_starting_question(request):
                     user=request.user,
                     question=question,
                     definition_text=definition_text,
-                    answer=None
+                    answer=answer
                 )
 
             return redirect('question_detail', slug=question.slug)

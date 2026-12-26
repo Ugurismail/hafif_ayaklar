@@ -20,6 +20,7 @@
     <div class="tab-content mt-3" id="statisticsTabContent">
         {% if active_tab == 'word-analysis' %}
         <div class="tab-pane show active" id="word-analysis" role="region" aria-labelledby="word-analysis-tab">
+            <div class="ym-word-tools">
             <h3 class="mt-3">Kelime Arama</h3>
             <!-- Kelime Arama Formu -->
             <form method="get" action="{% url 'site_statistics' %}" class="mb-4">
@@ -41,12 +42,19 @@
             {% if exclude_words %}
                 <p><strong>Hariç Tutulan Kelimeler:</strong> {{ exclude_words }}</p>
             {% endif %}
+            </div><div class="ym-word-results">
             <h3>En Sık Geçen Kelimeler</h3>
             <ol>
                 {% for word, count in top_words %}
-                    <li>{{ word }}: {{ count }}</li>
+                    <li><span><span class="word-rank">{{ forloop.counter }}.</span> <strong>{{ word }}</strong></span>
+                        {% include 'core/_word_meter.html' %}
+                        <span class="word-count-badge">{{ count }}</span>
+                    </li>
+                {% empty %}
+                    <li>Henüz listelenecek kelime yok.</li>
                 {% endfor %}
             </ol>
+            </div>
         </div>
 
         {% elif active_tab == 'general' %}
@@ -64,9 +72,9 @@
                 <div class="col-md-3 mb-3">
                     <div class="card">
                         <div class="card-body text-center">
-                            <h5 class="card-title">Toplam Soru</h5>
+                            <h5 class="card-title">Toplam Soru/başlık</h5>
                             <p class="display-4">{{ total_questions }}</p>
-                            <small class="text-muted">Başlık</small>
+                            <small class="text-muted">Soru/başlık</small>
                         </div>
                     </div>
                 </div>
@@ -126,10 +134,10 @@
 
         {% elif active_tab == 'users' %}
         <div class="tab-pane show active" id="users" role="region" aria-labelledby="users-tab">
-            <h3 class="mt-3">En Çok Soru Soran/Başlık Açan Kullanıcılar</h3>
+            <h3 class="mt-3">En çok soru/başlık açan kullanıcılar</h3>
             <ul class="mb-4">
                 {% for user in top_question_users %}
-                    <li><a href="{% url 'user_profile' user.username %}">{{ user.username }}</a> - {{ user.question_count }} soru</li>
+                    <li><a href="{% url 'user_profile' user.username %}">{{ user.username }}</a> - {{ user.question_count }} soru/başlık</li>
                 {% endfor %}
             </ul>
             <h3>En Çok Yanıt Veren Kullanıcılar</h3>
@@ -142,7 +150,7 @@
 
         {% elif active_tab == 'questions-answers' %}
         <div class="tab-pane show active" id="questions-answers" role="region" aria-labelledby="questions-answers-tab">
-            <h3 class="mt-3 mb-3">En Çok Beğenilen Sorular</h3>
+            <h3 class="mt-3 mb-3">En Çok Beğenilen Sorular/başlıklar</h3>
             <div class="list-group mb-4">
                 {% for question in top_liked_questions %}
                     <a href="{% url 'question_detail' question.slug %}" class="list-group-item list-group-item-action">
@@ -152,7 +160,7 @@
                         </div>
                     </a>
                 {% empty %}
-                    <p class="text-muted">Henüz beğenilen soru yok.</p>
+                    <p class="text-muted">Henüz beğenilen soru/başlık yok.</p>
                 {% endfor %}
             </div>
             <h3 class="mb-3">En Çok Beğenilen Yanıtlar</h3>
@@ -176,7 +184,7 @@
 
         {% elif active_tab == 'likes-saves' %}
         <div class="tab-pane show active" id="likes-saves" role="region" aria-labelledby="likes-saves-tab">
-            <h3 class="mt-3">En Çok Kaydedilen Sorular</h3>
+            <h3 class="mt-3">En Çok Kaydedilen Sorular/başlıklar</h3>
             <ul class="mb-4">
                 {% for question in top_saved_questions %}
                     <li><a href="{% url 'question_detail' question.slug %}">{{ question.question_text }}</a> - {{ question.save_count }} kez kaydedildi</li>

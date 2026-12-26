@@ -20,7 +20,7 @@ from .views.export_views import download_entries_docx, download_entries_json, do
 from .views.german_views import german_course_home, german_lesson_detail, german_level_test
 from .views.hashtag_views import all_hashtags, hashtag_view, search_hashtags, trending_hashtags
 from .views.habit_views import habit_archive, habit_create, habit_delete, habit_log, habit_tracker, habit_tracker_data, habit_update
-from .views.iat_views import game_of_life, iat_result, iat_result_page, iat_start, iat_test
+from .views.iat_views import iat_result, iat_result_page, iat_start, iat_test
 from .views.kenarda_views import kenarda_gonder, kenarda_list, kenarda_preview, kenarda_save, kenarda_sil
 from .views.library_views import file_library, file_library_delete, file_library_list, file_library_search, upload_editor_image
 from .views.message_views import check_new_messages, message_detail, message_list, send_message_from_answer, send_message_from_user
@@ -29,7 +29,7 @@ from .views.navbar_views import navbar_status
 from .views.notification_views import follow_answer, follow_question, get_unread_notification_count, mark_all_notifications_read, mark_notification_read, notification_list, unfollow_answer, unfollow_question
 from .views.online_chat_views import online_chat_messages, online_chat_unread_count
 from .views.poll_views import create_poll, delete_poll, edit_poll, poll_detail, poll_popover_content, poll_question_redirect, polls_home, vote_poll, vote_poll_ajax
-from .views.question_map_views import map_data_view, question_map, question_schema, question_schema_children, question_schema_content, question_schema_search
+from .views.question_map_views import map_data_view, question_map
 from .views.question_link_views import add_existing_subquestion, admin_merge_question, search_questions_for_linking, search_questions_for_merging, unlink_from_parent
 from .views.question_page_views import add_question, add_question_from_search, add_starting_question, add_subquestion, bkz_view, delete_question, question_detail
 from .views.random_sentence_views import add_random_sentence, get_random_sentence, ignore_random_sentence, vote_random_sentence
@@ -153,18 +153,13 @@ urlpatterns = [
     path('almanca/<slug:level_slug>/<slug:lesson_slug>/', german_lesson_detail, name='german_lesson_detail'),
     path('map/', question_map, name='question_map'),
     path('map-data/', map_data_view, name='map_data'),
-    path('map/schema/', question_schema, name='question_schema'),
     path('devam-cetveli/', attendance_sheet_tool, name='attendance_sheet_tool'),
     path('devam-cetveli/day-state/', attendance_day_state, name='attendance_sheet_day_state'),
     path('devam-cetveli/leave-range/', attendance_leave_range, name='attendance_sheet_leave_range'),
     path('devam-cetveli/save/', attendance_save_state, name='attendance_sheet_save'),
-    path('map/schema/search/', question_schema_search, name='question_schema_search'),
-    path('map/schema/<int:question_id>/children/', question_schema_children, name='question_schema_children'),
-    path('map/schema/<int:question_id>/content/', question_schema_content, name='question_schema_content'),
     path('add-starting-question/', add_starting_question, name='add_starting_question'),
     path('add_question_from_search/', add_question_from_search, name='add_question_from_search'),
     path('bkz/<path:query>/', bkz_view, name='bkz'),
-    path('games/game-of-life/', game_of_life, name='game_of_life'),
     # AJAX İşlemleri
     path('vote/', vote, name='vote'),
     path('save-item/', save_item, name='save_item'),

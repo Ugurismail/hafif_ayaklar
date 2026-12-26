@@ -70,7 +70,7 @@
             </div>
         </div>
         <div class="col-md-2" style="border-left: 1px solid #ccc;">
-            <h5>Başlangıç Sorularınız</h5>
+            <h5>Başlangıç Sorularınız/başlıklarınız</h5>
             {% if starting_questions %}
                 <ul class="list-unstyled">
                     {% for item in starting_questions %}
@@ -87,7 +87,7 @@
                 <p>Henüz başlangıç sorunuz yok.</p>
             {% endif %}
             <!-- "Başlangıç Sorusu Ekle" Butonu -->
-            <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç Sorusu Ekle</a>
+            <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç Sorusu/başlığı Ekle</a>
             {% include 'core/pagination.html' with page_obj=starting_questions page_param='starting_page' %}
         </div>
     </div>

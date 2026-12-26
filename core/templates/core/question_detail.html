@@ -80,7 +80,7 @@
 	          <!-- SOL SÜTUN: TÜM SORULAR -->
 	          <div class="col-5 col-md-2 col-lg-2 order-1 d-flex flex-column sol-scroll mobile-panel mobile-panel-left" style="border-right: 1px solid #ccc; height: 100%; min-height: 0;">
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2">
-	              <strong>Başlıklar</strong>
+	              <strong>Sorular/başlıklar</strong>
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-close aria-label="Kapat">
 	                <i class="bi bi-x"></i>
 	              </button>
@@ -102,11 +102,11 @@
 	            <!-- Mobile controls: open side panels -->
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2 mobile-page-toolbar">
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-open="left">
-	                <i class="bi bi-list"></i> Başlıklar
+	                <i class="bi bi-list"></i> Sorular/başlıklar
 	              </button>
 	              <div class="d-flex gap-2">
 	                <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-open="right">
-	                  <i class="bi bi-layout-sidebar-inset"></i> Alt Sorular
+	                  <i class="bi bi-layout-sidebar-inset"></i> Alt Sorular/başlıklar
 	                </button>
 	              </div>
 	            </div>
@@ -203,30 +203,6 @@
             <!-- Soruya Oy ve Kaydet -->
             <div class="action d-flex justify-content-between align-items-center mb-3">
               <div>
-                <!-- Oy Butonları -->
-                <a href="#"
-                  class="vote-btn me-1 {% if question.user_vote_value == 1 %}voted-up{% endif %}"
-                  data-content-type="question" data-object-id="{{ question.id }}" data-value="1" title="Beğen">
-                  <i class="bi bi-chevron-up"></i>
-                </a>
-                <span class="icon-number" id="question-upvotes">{{ question.upvotes }}</span>
-          
-                <a href="#"
-                  class="vote-btn ms-1 me-1 {% if question.user_vote_value == -1 %}voted-down{% endif %}"
-                  data-content-type="question" data-object-id="{{ question.id }}" data-value="-1" title="Beğenme">
-                  <i class="bi bi-chevron-down"></i>
-                </a>
-                <span class="icon-number" id="question-downvotes">{{ question.downvotes }}</span>
-          
-                <!-- Kaydet -->
-                <a href="#"
-                  class="save-btn ms-2"
-                  data-content-type="question" data-object-id="{{ question.id }}"
-                  title="Kaydet">
-                  <i class="{% if user_has_saved_question %}bi bi-bookmark-fill{% else %}bi bi-bookmark{% endif %}"></i>
-                </a>
-                <span class="save-count icon-number">{{ question_save_count }}</span>
-
                 {% if user.is_authenticated %}
                 <!-- Takip Et -->
                 <a href="#"
@@ -241,7 +217,7 @@
                    class="ms-2"
                    data-bs-toggle="modal"
                    data-bs-target="#linkExistingQuestionModal"
-                   title="Mevcut Başlığı Alt Soru Olarak Ekle">
+                   title="Alt soru/başlık ekle veya bağla">
                   <i class="bi bi-link-45deg"></i>
                 </a>
 
@@ -251,7 +227,7 @@
                    class="ms-1"
                    data-bs-toggle="modal"
                    data-bs-target="#unlinkParentsModal"
-                   title="Üst Sorulardan Bağlantıyı Kaldır"
+                   title="Üst Sorulardan/başlıklardan Bağlantıyı Kaldır"
                    style="font-size: 0.85em;">
                   <i class="bi bi-scissors"></i>
                 </a>
@@ -263,7 +239,7 @@
                    class="ms-2 text-theme-danger"
                    data-bs-toggle="modal"
                    data-bs-target="#adminMergeQuestionModal"
-                   title="Başlığı Taşı/Birleştir (Admin)">
+                   title="Soruyu/başlığı Taşı/Birleştir (Admin)">
                   <i class="bi bi-arrow-right-circle"></i>
                 </a>
                 {% endif %}
@@ -486,7 +462,7 @@
             {% if user.is_authenticated %}
 	            <div class="card mt-4">
 	              <div class="card-body yanit-card">
-	                <form method="post">
+	                <form method="post" class="reply-composer">
 	                  {% csrf_token %}
 	                  {% include "core/_answer_draft_fields.html" %}
 	                  <div id="kenarda-preview-root" class="mb-2" style="display:none;"></div>
@@ -568,34 +544,18 @@
           <!-- SAĞ SÜTUN: ALT SORULAR -->
 	          <div class="col-2 col-md-2 col-lg-2 order-3 d-flex flex-column mobile-panel mobile-panel-right" style="border-left: 1px solid #ccc; height: 100%; min-height: 0;">
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2">
-	              <strong>Alt Sorular</strong>
+	              <strong>Alt Sorular/başlıklar</strong>
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-close aria-label="Kapat">
 	                <i class="bi bi-x"></i>
 	              </button>
 	            </div>
 	            <div style="flex:1 1 0; overflow-y:auto; min-height:0;">
 	                  <div class="row g-2">  <!-- Satır ekledik, boşluk için g-2 kullanıldı -->
-                      {% if parents_list|length == 0 %}
-                      <div class="col-12 d-grid">
-                          <a href="{% url 'add_subquestion' question.slug %}" class="btn btn-outline-theme-secondary btn-sm">
-                              <i class="bi bi-chevron-double-down" title="Alt Soru Ekle"> Alt Soru Ekle</i>
-                          </a>
-                      </div>
-
-                      {% elif parents_list|length > 0 %}
-                      <div class="col-6 d-grid">
-                          <a href="{% url 'add_subquestion' question.slug %}" class="btn btn-outline-theme-secondary btn-sm">
-                              <i class="bi bi-chevron-double-down" title="Alt Soru Ekle"> Alt Soru Ekle</i>
-                          </a>
-                      </div>
-                      {% endif %}
-
-
                       {% if parents_list|length == 1 %}
                           {% with parent_item=parents_list.0 %}
                               <div class="col-6 d-grid">
                                   <a href="{% url 'question_detail' parent_item.question.slug %}" class="btn btn-outline-theme-secondary btn-sm">
-                                      <i class="bi bi-chevron-double-up" title="Üst Soruya Git"> Üst Soruya Git</i>
+                                      <i class="bi bi-chevron-double-up" title="Üst Soruya/başlığa Git"> Üst Soruya/başlığa Git</i>
                                   </a>
                               </div>
                           {% endwith %}
@@ -603,7 +563,7 @@
                           <div class="col-6 d-grid">
                               <button type="button" class="btn btn-outline-theme-secondary btn-sm"
                                       data-bs-toggle="modal" data-bs-target="#parentQuestionsModal">
-                                  <i class="bi bi-chevron-double-up" title="Üst Soruya Git"> Üst Soruya Git</i>
+                                  <i class="bi bi-chevron-double-up" title="Üst Soruya/başlığa Git"> Üst Soruya/başlığa Git</i>
                               </button>
                           </div>
 
@@ -612,7 +572,7 @@
                               <div class="modal-dialog">
                                   <div class="modal-content">
                                       <div class="modal-header">
-                                          <h5 class="modal-title">Üst Sorular</h5>
+                                          <h5 class="modal-title">Üst Sorular/başlıklar</h5>
                                           <button type="button" class="btn-close" data-bs-dismiss="modal"
                                                   aria-label="Kapat"></button>
                                       </div>
@@ -673,12 +633,12 @@
                           <div class="modal-dialog">
                               <div class="modal-content">
                                   <div class="modal-header">
-                                      <h5 class="modal-title">Üst Sorulardan Bağlantıyı Kaldır</h5>
+                                      <h5 class="modal-title">Üst Sorulardan/başlıklardan Bağlantıyı Kaldır</h5>
                                       <button type="button" class="btn-close" data-bs-dismiss="modal"
                                               aria-label="Kapat"></button>
                                   </div>
                                   <div class="modal-body">
-                                      <p class="text-muted mb-3">Bu soruyu bağlı olduğu üst sorulardan ayırabilirsiniz:</p>
+                                      <p class="text-muted mb-3">Bu soruyu/başlığı bağlı olduğu üst sorulardan/başlıklardan ayırabilirsiniz:</p>
                                       <ul class="list-group unlink-parents-list">
                                           {% for parent_item in parents_list %}
                                               {% if request.user in parent_item.added_by_users %}
@@ -739,7 +699,7 @@
                                   </div>
                                   <div class="modal-body">
                                       <p id="unlinkConfirmMessage"></p>
-                                      <p class="text-muted small">Not: Bu soru silinmez, sadece üst soruyla olan bağlantısı kopar.</p>
+                                      <p class="text-muted small">Not: Bu soru/başlık silinmez, sadece üst soruyla/başlıkla olan bağlantısı kopar.</p>
                                   </div>
                                   <div class="modal-footer">
                                       <button type="button" class="btn btn-theme-primary" data-bs-dismiss="modal">İptal</button>
@@ -1049,7 +1009,7 @@
           $('#shareModal').modal('show');
       });
       
-      // Soru slug'ını şablondan alıyoruz (paylaş URL'sinde kullanılacak)
+      // Soru/başlık slug'ını şablondan alıyoruz (paylaş URL'sinde kullanılacak)
       var questionSlug = "{{ question.slug }}";
       // Django URL şablonundan, paylaşım linki için bir template URL oluşturuyoruz.
       // "0" placeholder olarak kullanılıyor; modal açıldığında bu değeri currentAnswerId ile değiştireceğiz.
@@ -1365,7 +1325,7 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('DOMContentLoaded', function() {
     const csrfToken = document.querySelector('[name=csrf-token]').content;
 
-    // Başlık takip butonu
+    // Soru/başlık takip butonu
     const followQuestionBtn = document.querySelector('.follow-question-btn');
     if (followQuestionBtn) {
         followQuestionBtn.addEventListener('click', function(e) {
@@ -1563,7 +1523,7 @@ document.addEventListener('DOMContentLoaded', function() {
   {% endif %}
 
   <script>
-  // Üst soru bağlantısını kaldırma (child question'ın perspective'inden)
+  // Üst soru/başlık bağlantısını kaldırma (child question'ın perspective'inden)
   document.addEventListener('DOMContentLoaded', function() {
       let currentParentId = null;
       let currentParentTitle = null;
@@ -1581,7 +1541,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
           // Modal mesajını güncelle ve göster
           document.getElementById('unlinkConfirmMessage').textContent =
-              `"${currentParentTitle}" sorusundan bağlantıyı kaldırmak istediğinize emin misiniz?`;
+              `"${currentParentTitle}" sorusundan/başlığından bağlantıyı kaldırmak istediğinize emin misiniz?`;
           confirmModal.show();
       });
 
@@ -1601,7 +1561,7 @@ document.addEventListener('DOMContentLoaded', function() {
               if (data.success) {
                   confirmModal.hide();
 
-                  // Üst soruyu her iki listeden de kaldır (hem unlink modal hem parent modal)
+                  // Üst soruyu/başlığı her iki listeden de kaldır (hem unlink modal hem parent modal)
                   document.querySelectorAll(`[data-parent-id="${currentParentId}"]`).forEach(function(el) {
                       el.closest('li').remove();
                   });
@@ -1619,7 +1579,7 @@ document.addEventListener('DOMContentLoaded', function() {
                       if (unlinkModal) unlinkModal.hide();
                       if (parentModal) parentModal.hide();
 
-                      // Sayfayı yenile (üst soru butonunu ve unlink ikonunu güncellemek için)
+                      // Sayfayı yenile (üst soru/başlık butonunu ve unlink ikonunu güncellemek için)
                       location.reload();
                   }
 

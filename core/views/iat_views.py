@@ -1,6 +1,5 @@
 """
 IAT (Implicit Association Test) views
-- game_of_life
 - iat_start
 - iat_test
 - iat_result_page
@@ -16,10 +15,6 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from ..models import IATResult
-
-
-def game_of_life(request):
-    return render(request, "core/game_of_life.html")
 
 
 def iat_start(request):

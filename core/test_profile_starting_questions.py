@@ -59,5 +59,5 @@ class ProfileStartingQuestionsTests(TestCase):
     def test_empty_profile_shows_an_explicit_empty_state(self):
         user = User.objects.create_user(username='no-roots')
         response = self.client.get(reverse('user_profile', args=[user.username]), {'tab': 'baslangic_sorulari'})
-        self.assertContains(response, 'Bu kullanıcının başlangıç sorusu bulunmuyor.')
+        self.assertContains(response, 'Henüz soru/başlık yok.')
         self.assertContains(self.client.get(self.url), 'href="?tab=baslangic_sorulari"')

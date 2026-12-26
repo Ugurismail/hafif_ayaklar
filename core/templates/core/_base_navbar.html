@@ -18,7 +18,7 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <form id="search-form" class="d-flex mx-auto" style="width: 400px;">
                     {% csrf_token %}
-                    <input type="text" autocomplete="off" id="search-input" class="form-control" placeholder="Başlık/Soru ya da Kullanıcı Ara">
+                    <input type="text" autocomplete="off" id="search-input" class="form-control" placeholder="Soru/başlık veya yazar ara">
                     <div id="search-results"></div>
                     <button type="button" class="btn btn-outline-theme-secondary" id="advancedSearchBtn" title="Gelişmiş Arama">
                         <i class="bi bi-funnel"></i>
@@ -49,9 +49,6 @@
                         <ul class="dropdown-menu dropdown-menu-end navbar-section-menu navbar-branch-menu" aria-labelledby="extraMenu">
                             <li><h6 class="dropdown-header"><i class="bi bi-diagram-3 me-2"></i>Dallar</h6></li>
                             <li class="dropdown-branch-group">
-                                <a class="dropdown-item branch-item branch-item--root" href="{% url 'question_schema' %}">
-                                    <i class="bi bi-layout-sidebar-inset"></i> Şema
-                                </a>
                                 <a class="dropdown-item branch-item" href="{% url 'all_hashtags' %}">
                                     <i class="bi bi-hash"></i> Etiketler
                                 </a>
@@ -123,7 +120,7 @@
                         </a>
                         <ul class="dropdown-menu dropdown-menu-end navbar-section-menu" aria-labelledby="accountMenu">
                             <li>
-                                <a class="dropdown-item" href="{% url 'profile' %}">
+                                <a class="dropdown-item" href="{% url 'user_profile' user.username %}">
                                     <i class="bi bi-person"></i> Profilim
                                 </a>
                             </li>
@@ -132,9 +129,12 @@
                                     <i class="bi bi-pencil-square"></i> Düzeltmeler
                                 </a>
                             </li>
+                            <li><a class="dropdown-item" href="{% url 'user_profile' user.username %}#profilePhotoModal"{% if is_own_profile %} data-bs-toggle="modal" data-bs-target="#profilePhotoModal"{% endif %}><i class="bi bi-camera"></i> <span>Profil fotoğrafını güncelle</span></a></li>
+                            <li><a class="dropdown-item" href="{% url 'password_change' %}"><i class="bi bi-key"></i> <span>Şifreyi değiştir</span></a></li>
+                            <li><a class="dropdown-item" href="{% url 'user_profile' user.username %}#downloadEntriesModal"{% if is_own_profile %} data-bs-toggle="modal" data-bs-target="#downloadEntriesModal"{% endif %}><i class="bi bi-download"></i> <span>Entrylerimi indir</span></a></li>
                             <li>
                                 <a class="dropdown-item" href="{% url 'user_settings' %}">
-                                    <i class="bi bi-gear"></i> Renk Ayarları
+                                    <i class="bi bi-gear"></i> Görünüm Ayarları
                                 </a>
                             </li>
                             <li>
@@ -150,7 +150,7 @@
                     <li class="nav-item d-lg-none mobile-account-panel">
                         <div class="mobile-nav-section-label">Hesap</div>
                         <div class="mobile-account-grid">
-                            <a class="nav-link mobile-account-link" href="{% url 'profile' %}" title="Profilim">
+                            <a class="nav-link mobile-account-link" href="{% url 'user_profile' user.username %}" title="Profilim">
                                 <i class="bi bi-person"></i>
                                 <span class="ms-1">Profilim</span>
                             </a>
@@ -158,9 +158,12 @@
                                 <i class="bi bi-pencil-square"></i>
                                 <span class="ms-1">Düzeltmeler</span>
                             </a>
-                            <a class="nav-link mobile-account-link" href="{% url 'user_settings' %}" title="Renk Ayarları">
+                            <a class="nav-link mobile-account-link" href="{% url 'user_profile' user.username %}#profilePhotoModal"{% if is_own_profile %} data-bs-toggle="modal" data-bs-target="#profilePhotoModal"{% endif %}><i class="bi bi-camera"></i> <span>Profil fotoğrafını güncelle</span></a>
+                            <a class="nav-link mobile-account-link" href="{% url 'password_change' %}"><i class="bi bi-key"></i> <span>Şifreyi değiştir</span></a>
+                            <a class="nav-link mobile-account-link" href="{% url 'user_profile' user.username %}#downloadEntriesModal"{% if is_own_profile %} data-bs-toggle="modal" data-bs-target="#downloadEntriesModal"{% endif %}><i class="bi bi-download"></i> <span>Entrylerimi indir</span></a>
+                            <a class="nav-link mobile-account-link" href="{% url 'user_settings' %}" title="Görünüm Ayarları">
                                 <i class="bi bi-gear"></i>
-                                <span class="ms-1">Renk Ayarları</span>
+                                <span class="ms-1">Görünüm Ayarları</span>
                             </a>
                             <form method="post" action="{% url 'logout' %}" class="m-0">
                                 {% csrf_token %}
@@ -177,10 +180,6 @@
                             <div class="mobile-branch-list">
                                 <div class="mobile-branch-group">
                                     <div class="mobile-branch-label">Dallar</div>
-                                    <a class="nav-link mobile-branch-link mobile-branch-link--root" href="{% url 'question_schema' %}" title="Şema">
-                                        <i class="bi bi-layout-sidebar-inset"></i>
-                                        <span class="ms-1">Şema</span>
-                                    </a>
                                     <a class="nav-link mobile-branch-link" href="{% url 'all_hashtags' %}" title="Etiketler">
                                         <i class="bi bi-hash"></i>
                                         <span class="ms-1">Etiketler</span>
@@ -266,9 +265,6 @@
                         <ul class="dropdown-menu dropdown-menu-end navbar-section-menu navbar-branch-menu" aria-labelledby="guestExtraMenu">
                             <li><h6 class="dropdown-header"><i class="bi bi-diagram-3 me-2"></i>Dallar</h6></li>
                             <li class="dropdown-branch-group">
-                                <a class="dropdown-item branch-item branch-item--root" href="{% url 'question_schema' %}">
-                                    <i class="bi bi-layout-sidebar-inset"></i> Şema
-                                </a>
                                 <a class="dropdown-item branch-item" href="{% url 'all_hashtags' %}">
                                     <i class="bi bi-hash"></i> Etiketler
                                 </a>
@@ -299,10 +295,6 @@
                             <div class="mobile-branch-list">
                                 <div class="mobile-branch-group">
                                     <div class="mobile-branch-label">Dallar</div>
-                                    <a class="nav-link mobile-branch-link mobile-branch-link--root" href="{% url 'question_schema' %}" title="Şema">
-                                        <i class="bi bi-layout-sidebar-inset"></i>
-                                        <span class="ms-1">Şema</span>
-                                    </a>
                                     <a class="nav-link mobile-branch-link" href="{% url 'all_hashtags' %}" title="Etiketler">
                                         <i class="bi bi-hash"></i>
                                         <span class="ms-1">Etiketler</span>

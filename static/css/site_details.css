@@ -1,0 +1,59 @@
+#mainContent {
+    --detail-rule:color-mix(in srgb,var(--text-color) 19%,transparent);
+    --detail-soft:color-mix(in srgb,var(--text-color) 5%,var(--content-background-color));
+}
+#site-clock {display:flex;align-items:baseline;font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0 0 10px;max-width:100%}
+#site-clock b {margin-left:12px;color:var(--link-color)}
+#site-clock small {opacity:.8}
+.starting-notice {padding:1rem;background:var(--detail-soft);border-inline-start:3px solid var(--link-color)}
+#mainContent .profile-page {margin-inline:0;max-width:none;text-align:left}
+.profile-page .profile-sidebar>.card {background:var(--detail-soft);position:relative;box-shadow:none!important}
+.profile-page .profile-sidebar>.card::after {content:"";position:absolute;right:18px;top:0;width:18px;height:30px;background:var(--link-color);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
+.profile-page button.profile-joke {border:0;padding:0;background:transparent;color:inherit;font:inherit}
+.profile-page .profile-photo-wrapper img {width:150px;height:150px;object-fit:cover}
+.profile-page .profile-content {min-width:0}
+.profile-page .entries-heading {font-size:clamp(2rem,3vw,3rem);font-weight:700;margin:0 0 18px}
+.entries-heading small {font:600 16px system-ui;color:var(--link-color)}
+.profile-tree {padding:14px 0;font:15px/1.45 system-ui,sans-serif}
+.profile-tree summary,.profile-tree a {display:flex;align-items:center;gap:12px;padding:9px 12px;color:var(--text-color);text-decoration:none;border-radius:7px}
+.profile-tree summary {font-weight:600;list-style:none}
+.profile-tree summary::-webkit-details-marker {display:none}
+.profile-tree .bi-chevron-down {margin-left:auto;font-size:12px}
+.profile-tree details[open] .bi-chevron-down {transform:rotate(180deg)}
+.profile-tree details a {margin-left:28px;border-inline-start:1px solid var(--detail-rule);border-radius:0 6px 6px 0;padding:7px 16px;font-size:14px}
+.profile-tree a[aria-current],.profile-tree :is(a,summary):hover {background:var(--detail-soft);color:var(--link-color);border-color:currentColor}
+.profile-tree a[aria-current] {font-weight:600}
+#mainContent :is(.word-list,.ym-word-results ol) {padding:0;list-style:none}
+#mainContent :is(.word-list,.ym-word-results ol) li {display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,42%) auto;align-items:center;gap:16px;padding:12px 4px;border:0;border-bottom:1px solid var(--detail-rule);border-radius:0;background:none;color:inherit;font:16px/1.4 system-ui,sans-serif}
+#mainContent :is(.word-list,.ym-word-results ol) strong {overflow-wrap:anywhere;font-weight:500}
+.word-rank {display:inline-block;min-width:2rem;font:13px monospace;opacity:.75}
+.ym-word-bar {background:var(--detail-rule);border-radius:8px;overflow:hidden}
+.ym-word-bar>span {display:block;min-width:2px;height:6px;border-radius:8px;background:var(--link-color)}
+#mainContent li .word-count-badge {font:500 15px system-ui;color:inherit;background:none;text-align:right;min-width:2.5em}
+#mainContent .reply-composer {padding:clamp(10px,2vw,20px);background:var(--content-background-color);border-radius:5px}
+.pen-head {display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;font:13px system-ui}
+.pen-head button {border:0;background:transparent;font-weight:600;color:inherit;padding:6px}
+#mainContent .reply-composer .btn-toolbar {display:flex;flex-wrap:wrap!important;gap:5px;overflow:visible;padding:5px;background:var(--detail-soft)}
+#mainContent .reply-composer .btn-toolbar button {background:transparent;border:0;color:var(--link-color);font:500 14px system-ui;padding:7px}
+#mainContent .reply-composer .btn-toolbar button:hover {background:var(--content-background-color)}
+#mainContent .reply-composer textarea[name=answer_text] {border:0!important;border-radius:0!important;border-bottom:2px solid var(--link-color)!important;background:transparent!important;color:var(--text-color)!important;box-shadow:none!important;min-height:clamp(215px,40vh,420px);font:inherit;width:100%;padding:12px 0}
+#mainContent .reply-composer textarea[name=answer_text]:focus {outline:none;border-bottom-width:3px!important}
+body.pen-focus {overflow:hidden}
+#mainContent .reply-composer.focused-editor {position:fixed;inset:0;z-index:1040;overflow:auto;padding:clamp(12px,4vw,50px)}
+#mainContent .focused-editor textarea[name=answer_text] {min-height:60dvh}
+body.pen-focus :is(#mainNavbar,.floating-tools) {visibility:hidden}
+@media(max-width:767px) {
+    #mainContent .profile-page .profile-sidebar {height:auto!important;max-height:none!important;position:static}
+    #mainContent :is(.word-list,.ym-word-results ol) li {gap:7px;grid-template-columns:minmax(0,1fr) 34% auto}
+    #site-clock {font-size:12px}
+    .profile-tree {padding-bottom:0}
+}
+#mainContent .profile-page :is(.profile-sidebar,.profile-content,.tab-content) {animation:none}
+#mainContent .profile-page #answersList .card-body>.d-flex:first-child {
+    display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;
+}
+.profile-page #answersList .question-title {font-size:1.45em;overflow-wrap:anywhere}
+.profile-page #answersList .answer-date {display:block;margin:4px 0 0!important;font-size:.8em}
+.profile-page #answersList .delete-answer-btn {color:var(--text-color);border-color:var(--detail-rule)}
+.profile-page #answersList .delete-answer-btn:hover {color:var(--button-text-color);background:var(--button-background-color)}
+#mainContent .profile-page .word-list li:hover {transform:none;background:var(--hover-background-color)}

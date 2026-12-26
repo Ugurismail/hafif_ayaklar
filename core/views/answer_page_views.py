@@ -7,7 +7,6 @@ from datetime import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.contenttypes.models import ContentType
 from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
@@ -37,7 +36,6 @@ from ..models import (
     SavedItem,
     StartingQuestion,
     UserProfile,
-    Vote,
 )
 from ..left_frame import left_frame_context
 from ..services import VoteSaveService
@@ -250,21 +248,6 @@ def single_answer(request, slug, answer_id):
     else:
         form = AnswerForm() if request.user.is_authenticated else None
 
-    question_saved_ids, question_save_dict = VoteSaveService.get_save_info([question], request.user, Question)
-    user_has_saved_question = question.id in question_saved_ids
-    question_save_count = question_save_dict.get(question.id, 0)
-
-    content_type_question = ContentType.objects.get_for_model(Question)
-    if request.user.is_authenticated:
-        question_vote = Vote.objects.filter(
-            user=request.user,
-            content_type=content_type_question,
-            object_id=question.id
-        ).first()
-        question.user_vote_value = question_vote.value if question_vote else 0
-    else:
-        question.user_vote_value = 0
-
     user_is_following_question = False
     user_is_following_focused_answer = False
     if request.user.is_authenticated:
@@ -311,8 +294,6 @@ def single_answer(request, slug, answer_id):
         'form': form,
         **left_context,
         'is_on_map': bool(parents_list) or StartingQuestion.objects.filter(question=question).exists(),
-        'user_has_saved_question': user_has_saved_question,
-        'question_save_count': question_save_count,
         'user_is_following_question': user_is_following_question,
         **editor_context(request, question),
         'user_is_following_focused_answer': user_is_following_focused_answer,

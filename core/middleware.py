@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 SLOW_VIEW_MS = 750
 SLOW_LOGIN_MS = SLOW_VIEW_MS
 SLOW_VIEWS = frozenset({
-    'login', 'site_statistics', 'user_homepage', 'question_detail', 'single_answer',
+    'login', 'profile', 'user_profile', 'site_statistics', 'user_homepage', 'question_detail', 'single_answer',
     'message_list', 'message_detail', 'online_chat_messages', 'navbar_status',
     'search', 'search_suggestions', 'load_more_search_results', 'load_more_questions',
     'saved_collections_home', 'habit_tracker', 'habit_tracker_data', 'money_tracker_data',

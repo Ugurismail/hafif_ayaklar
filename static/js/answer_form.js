@@ -546,8 +546,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (insertLinkBtn && linkForm) {
       insertLinkBtn.addEventListener('click', function() {
-        linkModal.show();
+        const area = document.getElementById('id_answer_text');
+        if (!area) return;
         linkForm.reset();
+        const label = document.getElementById('link-text');
+        const selected = area.value.slice(area.selectionStart, area.selectionEnd);
+        label.value = selected.trim();
+        label.parentElement.hidden = !!label.value;
+        label.required = !label.value;
+        linkModalElem.addEventListener('shown.bs.modal', () => document.getElementById('link-url').focus(), {once:true});
+        linkModal.show();
       });
 
       linkForm.addEventListener('submit', function(event) {
@@ -561,7 +569,11 @@ document.addEventListener('DOMContentLoaded', function() {
             var end   = textarea.selectionEnd;
             var before= textarea.value.substring(0, start);
             var after = textarea.value.substring(end);
-            var linkMarkdown = '[' + text + '](' + url + ')';
+            const selection = textarea.value.slice(start, end);
+            const label = document.getElementById('link-text');
+            const prefix = label.parentElement.hidden ? selection.match(/^\s*/)[0] : '';
+            const suffix = label.parentElement.hidden ? selection.match(/\s*$/)[0] : '';
+            var linkMarkdown = prefix + '[' + text.replace(/([\[\]\\])/g, '\\$1') + '](' + url.replace(/\(/g,'%28').replace(/\)/g,'%29') + ')' + suffix;
             textarea.value = before + linkMarkdown + after;
             textarea.selectionStart = start;
             textarea.selectionEnd   = start + linkMarkdown.length;
@@ -1052,6 +1064,13 @@ var referenceModalElem = document.getElementById('referenceModal');
            var before = answerTextarea.value.substring(0, insertPos);
            var after = answerTextarea.value.substring(insertPos);
 
+           if (answerTextarea.form && data.definition_id) {
+             const field = document.createElement('input');
+             field.type = 'hidden';
+             field.name = 'inserted_definition';
+             field.value = data.definition_id;
+             answerTextarea.form.append(field);
+           }
            answerTextarea.value = before + definitionText + after;
            answerTextarea.selectionStart = answerTextarea.selectionEnd = insertPos + definitionText.length;
            answerTextarea.focus({ preventScroll: true });

@@ -58,38 +58,27 @@
 {% endblock %}
 
 {% block content %}
-<div class="container mt-5">
+<div class="container-fluid profile-page mt-5"{% if is_own_profile %} data-own-profile{% endif %}>
   <div class="row">
     <!-- Sol Panel: Profil Kartı -->
     <div class="col-md-3 mb-4 profile-sidebar">
       <div class="card border-0 shadow-medium">
         <div class="card-body text-center">
-          <div class="profile-photo-wrapper mb-3">
+          <button type="button" class="profile-photo-wrapper mb-3 profile-joke" aria-label="Profil fotoğrafı">
             {% if has_profile_photo %}
               <img src="{{ profile_photo_url }}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" width="150" height="150" decoding="async">
             {% else %}
               <img src="{% static 'imgs/default_profile.jpg' %}" alt="Profil Fotoğrafı" class="rounded-circle img-fluid" width="150" height="150" decoding="async">
             {% endif %}
-          </div>
+          </button>
           <h1 class="h4 card-title mb-3">{{ profile_user.username }}</h1>
           {% if user_profile.bio %}<p>{{ user_profile.bio }}</p>{% endif %}
           <div class="follower-stats mb-3">
-            <span class="stat-badge"><strong>{{ follower_count }}</strong> Takipçi</span>
-            <span class="stat-badge"><strong>{{ following_count }}</strong> Takip</span>
+            <button type="button" class="stat-badge profile-joke"><strong>{{ follower_count }}</strong> Takipçi</button>
+            <button type="button" class="stat-badge profile-joke"><strong>{{ following_count }}</strong> Takip</button>
           </div>
-          <hr>
-          {% if is_own_profile %}
-            <div class="d-grid gap-2">
-              <button type="button" class="btn btn-outline-theme-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#profilePhotoModal">
-                Profil Fotosunu Güncelle
-              </button>
-              <a href="{% url 'password_change' %}" class="btn btn-outline-theme-secondary btn-sm">Şifreyi Değiştir</a>
-              <a href="{% url 'user_settings' %}" class="btn btn-outline-theme-secondary btn-sm">Ayarlar</a>
-              <button type="button" class="btn btn-outline-theme-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#downloadEntriesModal">
-                <i class="bi bi-download"></i> Entry'lerimi İndir
-              </button>
-            </div>
-          {% else %}
+          {% if not is_own_profile %}<hr>{% endif %}
+          {% if not is_own_profile %}
             {% if request.user.is_authenticated %}
               {% if is_following %}
                 <form action="{% url 'unfollow_user' profile_user.username %}" method="post" class="mb-2">
@@ -107,6 +96,7 @@
           {% endif %}
         </div>
       </div>
+      {% include 'core/_profile_navigation.html' %}
     </div>
     
     <!-- Sağ Panel: Profil Sekmeleri -->
@@ -146,7 +136,6 @@
       </div>
       {% endif %}
       
-      {% include 'core/_profile_navigation.html' %}
 
       <!-- Sekme İçerikleri -->
       <div class="tab-content profile-section-content" id="profileTabContent">
@@ -230,7 +219,7 @@
         
         {% if active_tab == 'baslangic_sorulari' %}
         <div class="tab-pane fade show active" id="baslangic-sorulari" role="tabpanel" aria-labelledby="baslangic-sorulari-tab">
-          <h5>Başlangıç soruları <small class="text-muted">({{ profile_starting_questions.paginator.count }})</small></h5>
+          <h5>Sorular/başlıklar <small class="text-muted">({{ profile_starting_questions.paginator.count }})</small></h5>
           <ul class="list-unstyled mb-0">
             {% for question in profile_starting_questions %}
               <li class="py-2 border-bottom">
@@ -239,7 +228,7 @@
                 </a>
               </li>
             {% empty %}
-              <li class="text-muted py-2">Bu kullanıcının başlangıç sorusu bulunmuyor.</li>
+              <li class="text-muted py-2">Henüz soru/başlık yok.</li>
             {% endfor %}
           </ul>
           {% include 'core/pagination.html' with page_obj=profile_starting_questions page_param='root_page' %}
@@ -249,7 +238,8 @@
         <div class="tab-pane fade {% if active_tab == 'girdiler' %}show active{% endif %}" id="girdiler" role="tabpanel" aria-labelledby="girdiler-tab">
           <div class="mt-3">
             <div class="mb-3">
-              <input type="text" id="answersSearchInput" class="form-control" placeholder="Yanıt/başlık içinde ara...">
+              <h2 class="entries-heading">Entryler <small>{{ answers.paginator.count }}</small></h2>
+              <input type="text" id="answersSearchInput" class="form-control" placeholder="Girdi veya soru/başlık ara...">
             </div>
             <div id="answersList">
               {% for answer in answers %}
@@ -286,7 +276,7 @@
                   </div>
                 </div>
               {% empty %}
-                <p>Henüz girdiniz yok.</p>
+                <p>Henüz entry yok.</p>
               {% endfor %}
             </div>
             {% if answers %}
@@ -387,20 +377,21 @@
           <div class="mt-3 row">
             <div class="col-md-6">
               <h5 class="mb-3">
-                <i class="bi bi-bar-chart-fill"></i> En Çok Kullandığınız Kelimeler
+                <i class="bi bi-bar-chart-fill"></i> En sık kullanılan kelimeler
               </h5>
               {% if top_words %}
                 <ul class="word-list">
                   {% for word, count in top_words %}
                     <li>
-                      <span>{{ forloop.counter }}. <strong>{{ word }}</strong></span>
-                      <span class="word-count-badge">{{ count }}</span>
+                      <span><span class="word-rank">{{ forloop.counter }}.</span> <strong>{{ word }}</strong></span>
+                      {% include 'core/_word_meter.html' %}
+                        <span class="word-count-badge">{{ count }}</span>
                     </li>
                   {% endfor %}
                 </ul>
               {% else %}
                 <div class="alert alert-secondary">
-                  <i class="bi bi-info-circle"></i> Henüz girdi yazmadınız veya tüm kelimeler listeden çıkarıldı.
+                  <i class="bi bi-info-circle"></i> Henüz listelenecek kelime yok.
                 </div>
               {% endif %}
             </div>
@@ -410,7 +401,7 @@
                 <form method="get" action="">
                   <input type="hidden" name="tab" value="kelimeler">
                   <div class="input-group mb-3">
-                    <input type="text" name="search_word" class="form-control" placeholder="Aramak istediğiniz kelimeyi girin..." value="{{ search_word }}">
+                    <input type="text" name="search_word" class="form-control" aria-label="Kelime ara" placeholder="Kelime ara…" value="{{ search_word }}">
                     <button class="btn btn-theme-primary" type="submit">
                       <i class="bi bi-search"></i> Ara
                     </button>
@@ -427,14 +418,14 @@
                   <input type="hidden" name="tab" value="kelimeler">
                   <input type="hidden" name="search_word" value="{{ search_word }}">
                   <div class="input-group mb-3">
-                    <input type="text" name="exclude_words" class="form-control" placeholder="Virgülle ayırarak birden fazla kelime çıkarabilirsiniz (örn: ve, ama, için)">
+                    <input type="text" name="exclude_words" class="form-control" aria-label="Listeden çıkarılacak kelimeler" placeholder="Örn. ve, ama, için">
                     <button class="btn btn-theme-secondary" type="submit">
                       <i class="bi bi-dash-circle"></i> Çıkar
                     </button>
                   </div>
                 </form>
                 <p class="text-muted small">
-                  <i class="bi bi-lightbulb"></i> Virgülle ayrılmış kelimeleri girerek toplu olarak çıkarabilirsiniz. Çıkardığınız kelimeler kalıcı olarak kaydedilir ve "En Çok Kullandığınız Kelimeler" listesinde görünmeyecektir.
+                  <i class="bi bi-lightbulb"></i> Virgülle ayrılmış kelimeleri girerek toplu olarak çıkarabilirsiniz. Çıkardığınız kelimeler kalıcı olarak kaydedilir ve "En sık kullanılan kelimeler" listesinde görünmeyecektir.
                 </p>
               {% endif %}
               <h5 class="mt-4">Çıkarılmış Kelimeler</h5>
@@ -499,7 +490,7 @@
             <h6>En Çok Upvote Alan Girdi:</h6>
             {% if most_upvoted_entry %}
               {% if most_upvoted_entry|instance_of:'Question' %}
-                <p>Soru:
+                <p>Soru/başlık:
                   <a href="{% url 'question_detail' most_upvoted_entry.slug %}" class="text-decoration-none">
                     {{ most_upvoted_entry.question_text }}
                   </a>
@@ -519,7 +510,7 @@
             <h6>En Çok Downvote Alan Girdi:</h6>
             {% if most_downvoted_entry %}
               {% if most_downvoted_entry|instance_of:'Question' %}
-                <p>Soru:
+                <p>Soru/başlık:
                   <a href="{% url 'question_detail' most_downvoted_entry.slug %}" class="text-decoration-none">
                     {{ most_downvoted_entry.question_text }}
                   </a>
@@ -539,7 +530,7 @@
             <h6>En Çok Kaydedilen Girdi:</h6>
             {% if most_saved_entry %}
               {% if most_saved_entry|instance_of:'Question' %}
-                <p>Soru:
+                <p>Soru/başlık:
                   <a href="{% url 'question_detail' most_saved_entry.slug %}" class="text-decoration-none">
                     {{ most_saved_entry.question_text }}
                   </a>
@@ -572,7 +563,7 @@
               <table class="table custom-table table-sm">
                 <thead>
                   <tr>
-                    <th>Kelime (Başlık/Soru)</th>
+                    <th>Kelime (Soru/başlık)</th>
                     <th>Tanım İçeriği</th>
                     <th style="width: 180px;">İşlemler</th>
                   </tr>
@@ -705,7 +696,7 @@
                   {% if saved.type == "question" %}
                     <div class="mb-3 p-2 border rounded">
                       <p>
-                        <strong>Soru:</strong>
+                        <strong>Soru/başlık:</strong>
                         <a href="{% url 'question_detail' saved.object.slug %}" class="text-decoration-none">
                           {{ saved.object.question_text|truncatewords:20 }}
                         </a>
@@ -1000,7 +991,7 @@
                     type="search"
                     class="form-control"
                     id="searchEntriesInput"
-                    placeholder="Başlıkta veya entry metninde ara"
+                    placeholder="Soruda/başlıkta veya entry metninde ara"
                     autocomplete="off"
                   >
                   <button type="button" class="entry-search-clear" id="clearSearchEntries" aria-label="Aramayı temizle" title="Aramayı temizle" hidden>
@@ -1009,15 +1000,15 @@
                 </div>
 
                 <div id="rootQuestionSection">
-                  <label class="visually-hidden" for="rootQuestionSelect">Başlangıç başlığı</label>
+                  <label class="visually-hidden" for="rootQuestionSelect">Başlangıç soruyu/başlığı</label>
                   <select class="form-select" id="rootQuestionSelect">
-                    <option value="">Bütün başlıklarda ara</option>
+                    <option value="">Bütün sorularda/başlıklarda ara</option>
                   </select>
                 </div>
               </div>
 
               <div class="entry-results-actions">
-                <span id="rootQuestionStatus" aria-live="polite">Başlıklar yükleniyor...</span>
+                <span id="rootQuestionStatus" aria-live="polite">Sorular/başlıklar yükleniyor...</span>
                 <div>
                   <button type="button" class="btn btn-sm btn-outline-theme-secondary" id="selectAllEntries">
                     <i class="bi bi-check2-square" aria-hidden="true"></i> Görünenleri seç
@@ -1075,7 +1066,7 @@
                   </button>
                 </div>
                 <div class="entry-selected-quick-sort" role="group" aria-label="Seçilen entry'leri hızlı sırala">
-                  <button type="button" data-selected-sort="title" title="Başlığa göre sırala">
+                  <button type="button" data-selected-sort="title" title="Soruya/başlığa göre sırala">
                     <i class="bi bi-sort-alpha-down" aria-hidden="true"></i><span>A-Z</span>
                   </button>
                   <button type="button" data-selected-sort="oldest" title="Eskiden yeniye sırala">
@@ -1251,7 +1242,7 @@ document.addEventListener('DOMContentLoaded', function() {
 }
 
 
-  // 5. Soru, yanıt ve kaydedilenler için render fonksiyonları
+  // 5. Soru/başlık, yanıt ve kaydedilenler için render fonksiyonları
   function renderAnswers(data, container) {
   if (data.answers && data.answers.length > 0) {
     $.each(data.answers, function(i, answer) {
@@ -1290,7 +1281,7 @@ function renderSavedItems(data, container) {
         html = `
           <div class="mb-3 p-2 border rounded card">
             <p>
-              <strong>Soru:</strong>
+              <strong>Soru/başlık:</strong>
               <a href="${item.detail_url}" class="text-decoration-none">
                 ${item.text}
               </a>
@@ -2063,9 +2054,9 @@ function debounce(func, delay) {
     const rootQuestionSelect = document.getElementById('rootQuestionSelect');
     const statusText = document.getElementById('rootQuestionStatus');
 
-    statusText.textContent = 'Başlıklar yükleniyor...';
+    statusText.textContent = 'Sorular/başlıklar yükleniyor...';
 
-    // Başlangıç sorularını al (parent_question__isnull=True olan sorular)
+    // Başlangıç sorularını al (parent_question__isnull=True olan sorular/başlıklar)
     fetch(`/get-root-questions/?username={{ profile_user.username }}`)
       .then(response => {
         if (!response.ok) {
@@ -2075,7 +2066,7 @@ function debounce(func, delay) {
       })
       .then(data => {
         // Dropdown'ı temizle (ilk option hariç)
-        rootQuestionSelect.innerHTML = '<option value="">Bütün başlıklarda ara</option>';
+        rootQuestionSelect.innerHTML = '<option value="">Bütün sorularda/başlıklarda ara</option>';
 
         // Başlangıç sorularını ekle
         data.root_questions.forEach(question => {
@@ -2085,15 +2076,15 @@ function debounce(func, delay) {
           rootQuestionSelect.appendChild(option);
         });
 
-        statusText.textContent = `${data.root_questions.length} başlangıç başlığı kullanılabilir.`;
+        statusText.textContent = `${data.root_questions.length} başlangıç soruyu/başlığı kullanılabilir.`;
       })
       .catch(error => {
-        console.error('Başlangıç soruları yüklenirken hata:', error);
-        statusText.textContent = 'Başlık filtresi yüklenemedi.';
+        console.error('Başlangıç soruları/başlıkları yüklenirken hata:', error);
+        statusText.textContent = 'Soru/başlık filtresi yüklenemedi.';
       });
   }
 
-  // Başlangıç sorusu seçildiğinde entry'leri filtrele
+  // Başlangıç sorusu/başlığı seçildiğinde entry'leri filtrele
   document.getElementById('rootQuestionSelect').addEventListener('change', function() {
     currentPage = 1;
     userEntries = [];
@@ -2617,8 +2608,8 @@ function debounce(func, delay) {
       scopeSummary.textContent = `${count} entry seçildi. Arama ve filtre değişse de seçim korunur.`;
       buttonLabel.textContent = `${count} entry indir`;
     } else if (rootQuestionSelected) {
-      scopeSummary.textContent = 'Seçim yapmazsan bu başlığın bütün entryleri indirilir.';
-      buttonLabel.textContent = 'Başlık ağacını indir';
+      scopeSummary.textContent = 'Seçim yapmazsan bu sorunun/başlığın bütün entryleri indirilir.';
+      buttonLabel.textContent = 'Soru/başlık ağacını indir';
     } else {
       scopeSummary.textContent = 'İndirmek için en az bir entry seç.';
       buttonLabel.textContent = 'İndir';
@@ -2734,7 +2725,7 @@ function debounce(func, delay) {
 
     if (!downloadAll && entryIds.length === 0 && !rootQuestionId) {
       showSelectionNotice(
-        'İndirmek için en az bir entry seç, bir başlangıç başlığı belirle veya tüm arşiv seçeneğini aç.'
+        'İndirmek için en az bir entry seç, bir başlangıç soruyu/başlığı belirle veya tüm arşiv seçeneğini aç.'
       );
       searchEntriesInput.focus();
       return;
@@ -2757,7 +2748,7 @@ function debounce(func, delay) {
 
     body.set('order', order === 'custom' && entryIds.length < 2 ? 'oldest' : order);
 
-    // Açık bir seçim varsa başlık yalnızca arama filtresidir; seçimleri daraltmaz.
+    // Açık bir seçim varsa soru/başlık yalnızca arama filtresidir; seçimleri daraltmaz.
     if (!downloadAll && entryIds.length === 0 && rootQuestionId) {
       body.set('root_question_id', rootQuestionId);
     }
