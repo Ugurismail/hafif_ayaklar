@@ -13,7 +13,7 @@
                     <h3>Yanıtı Düzenle</h3>
                 </div>
 	                <div class="card-body">
-	                    <form method="post">
+	                    <form method="post" class="answer-edit-form">
 	                        {% csrf_token %}
 	                        <div class="form-group mt-3">
 	                        <!-- Araç Çubuğu -->
@@ -253,19 +253,6 @@
         })
       })
     });
-
-    document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll('.auto-expand').forEach(function(textarea) {
-        // Başlangıç yüksekliğini kaydet
-        textarea.dataset.initialHeight = textarea.offsetHeight;
-
-        textarea.addEventListener('focus', function() {
-            let base = parseInt(this.dataset.initialHeight) || 40;
-            this.style.height = Math.max(this.offsetHeight, base * 3) + "px";
-        }, { once: true });
-        // Keep the editor stable while focus moves to save/preview controls.
-    });
-});
 
 // Kenarda Dursun (Yanıt Düzenleme Taslağı)
 document.getElementById('kenarda-dursun-btn')?.addEventListener('click', function(e) {

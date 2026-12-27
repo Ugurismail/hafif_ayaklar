@@ -1,0 +1,69 @@
+{% load static custom_tags markdownify %}
+<div id="answersList" data-total="{{ answers.paginator.count }}">
+  {% for answer in answers %}
+    <div class="card mb-3 shadow-subtle border-0 answer-card answer" data-answer-id="{{ answer.id }}">
+      <div class="card-body">
+        <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between">
+          <div>
+            <a href="{% url 'single_answer' answer.question.slug answer.id %}" class="fw-bold text-decoration-none question-title">
+              {{ answer.question.question_text }}
+            </a>
+            <span class="text-muted ms-2 small answer-date">({{ answer.created_at|date:"d M Y H:i" }})</span>
+          </div>
+          {% if answer.user == request.user %}
+            {% include 'core/_entry_book_action.html' with entry=answer %}
+            <button type="button" class="btn btn-sm btn-outline-theme-secondary delete-answer-btn"
+                    data-answer-id="{{ answer.id }}">
+              Sil
+            </button>
+          {% endif %}
+        </div>
+        <div class="mt-2 answer-text">
+          {% if answer.answer_text|length > 1000 %}
+            <div id="answer-summary-profile-{{ answer.id }}">
+              {{ answer.answer_text|truncate_math_safe:1000|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }} ...
+            </div>
+            <div id="answer-full-profile-{{ answer.id }}" style="display: none;">
+              {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+            </div>
+            <a href="#" class="read-more" data-answer-id="profile-{{ answer.id }}">Tümünü Göster</a>
+          {% else %}
+            {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  {% empty %}
+    <p>{% if entry_query %}Sonuç bulunamadı.{% else %}Henüz entry yok.{% endif %}</p>
+  {% endfor %}
+</div>
+{% if answers %}
+  <p id="answerPageSummary" class="text-center text-muted mb-2">Sayfa {{ answers.number }} / {{ answers.paginator.num_pages }}</p>
+{% endif %}
+{% if answers and answers.paginator.num_pages > 1 %}
+  <nav aria-label="Girdiler Sayfaları" aria-describedby="answerPageSummary">
+    <ul class="pagination custom-pagination">
+      {% if answers.has_previous %}
+        <li class="page-item">
+          <a class="page-link" href="?answer_page={{ answers.previous_page_number }}&amp;tab=girdiler{% if entry_query %}&amp;entry_q={{ entry_query|urlencode }}{% endif %}" aria-label="Önceki">&laquo;</a>
+        </li>
+      {% else %}
+        <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
+      {% endif %}
+      <li class="page-item">
+        <select class="form-select" id="answerPageSelect" aria-label="Girdi sayfası" style="width: auto; display: inline-block; margin-left: 5px;">
+          {% for num in answers.paginator.page_range %}
+            <option value="{{ num }}" {% if answers.number == num %} selected {% endif %}>{{ num }}</option>
+          {% endfor %}
+        </select>
+      </li>
+      {% if answers.has_next %}
+        <li class="page-item">
+          <a class="page-link" href="?answer_page={{ answers.next_page_number }}&amp;tab=girdiler{% if entry_query %}&amp;entry_q={{ entry_query|urlencode }}{% endif %}" aria-label="Sonraki">&raquo;</a>
+        </li>
+      {% else %}
+        <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
+      {% endif %}
+    </ul>
+  </nav>
+{% endif %}

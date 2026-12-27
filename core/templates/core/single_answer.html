@@ -222,12 +222,12 @@
                     <div class="action d-flex justify-content-between align-items-center">
                         <div>
                             <a href="#" class="vote-btn me-1 {% if focused_answer.user_vote_value == 1 %}voted-up{% endif %}"
-                            data-content-type="answer" data-object-id="{{ focused_answer.id }}" data-value="1" title="Beğen">
+                            data-content-type="answer" data-object-id="{{ focused_answer.id }}" data-value="1" title="Olumlu oy" aria-label="Olumlu oy">
                                 <i class="bi-chevron-up"></i>
                             </a>
                             <span id="answer-upvotes-{{ focused_answer.id }}">{{ focused_answer.upvotes }}</span>
                             <a href="#" class="vote-btn ms-1 me-1 {% if focused_answer.user_vote_value == -1 %}voted-down{% endif %}"
-                            data-content-type="answer" data-object-id="{{ focused_answer.id }}" data-value="-1" title="Beğenme">
+                            data-content-type="answer" data-object-id="{{ focused_answer.id }}" data-value="-1" title="Olumsuz oy" aria-label="Olumsuz oy">
                                 <i class="bi-chevron-down"></i>
                             </a>
                             <span id="answer-downvotes-{{ focused_answer.id }}">{{ focused_answer.downvotes }}</span>
@@ -980,20 +980,7 @@
 	    </script>
     
 
-<script>
-        document.addEventListener("DOMContentLoaded", function() {
-    document.querySelectorAll('textarea.auto-expand').forEach(function(textarea) {
-        // Başlangıç yüksekliğini kaydet
-        textarea.dataset.initialHeight = textarea.offsetHeight;
 
-        textarea.addEventListener('focus', function() {
-            let base = parseInt(this.dataset.initialHeight) || 40;
-            this.style.height = Math.max(this.offsetHeight, base * 3) + "px";
-        }, { once: true });
-        // Keep the editor stable while focus moves to save/preview controls.
-    });
-});
-</script>
 
 <!-- sol frame shuffle buttons are handled by homepage.js -->
 

@@ -1,0 +1,14 @@
+{% load instance_of %}
+<div>
+  <span><i class="bi bi-{{ icon }}" aria-hidden="true"></i>{{ label }}</span>
+  {% if count %}
+    {% if entry|instance_of:'Question' %}
+      <a href="{% url 'question_detail' entry.slug %}">{{ entry.question_text }}</a>
+    {% else %}
+      <a href="{% url 'single_answer' entry.question.slug entry.id %}">{{ entry.question.question_text }}</a>
+    {% endif %}
+    <strong>{{ count }}</strong>
+  {% else %}
+    <small>Henüz yok</small>
+  {% endif %}
+</div>

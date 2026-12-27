@@ -87,7 +87,7 @@
              data-content-type="answer" 
              data-object-id="{{ answer.id }}" 
              data-value="1" 
-             title="Beğen">
+             title="Olumlu oy" aria-label="Olumlu oy">
             <i class="bi bi-chevron-up"></i>
           </a>
           <span id="answer-upvotes-{{ answer.id }}">{{ answer.upvotes }}</span>
@@ -97,7 +97,7 @@
              data-content-type="answer" 
              data-object-id="{{ answer.id }}" 
              data-value="-1" 
-             title="Beğenme">
+             title="Olumsuz oy" aria-label="Olumsuz oy">
             <i class="bi bi-chevron-down"></i>
           </a>
           <span id="answer-downvotes-{{ answer.id }}">{{ answer.downvotes }}</span>

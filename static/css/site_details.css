@@ -2,9 +2,57 @@
     --detail-rule:color-mix(in srgb,var(--text-color) 19%,transparent);
     --detail-soft:color-mix(in srgb,var(--text-color) 5%,var(--content-background-color));
 }
-#site-clock {display:flex;align-items:baseline;font:14px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:0 0 10px;max-width:100%}
-#site-clock b {margin-left:12px;color:var(--link-color)}
-#site-clock small {opacity:.8}
+#site-clock {
+    display:flex; align-items:center; gap:12px; padding:0 0 14px;
+    color:var(--text-color); font:500 14px/1.45 system-ui,sans-serif;
+}
+#site-clock b {
+    border-inline-start:1px solid var(--detail-rule); padding-inline-start:12px;
+    color:var(--link-color); font-weight:600; font-variant-numeric:tabular-nums;
+    letter-spacing:.045em;
+}
+.profile-notice:not([hidden]) {
+    position:fixed; z-index:1080; top:calc(5.5rem + env(safe-area-inset-top));
+    inset-inline:0; margin:auto; width:fit-content; max-width:calc(100% - 24px);
+    display:flex; align-items:center; gap:12px; padding:8px 8px 8px 18px;
+    border:1px solid var(--detail-rule); border-radius:18px;
+    background:var(--content-background-color); color:var(--text-color);
+    box-shadow:0 8px 32px #0002; font:600 14px/1.4 system-ui,sans-serif;
+}
+.profile-notice>i {color:var(--link-color); font-size:21px}
+.profile-notice button {
+    color:inherit; background:var(--detail-soft); border:0; border-radius:50%;
+    width:36px; height:36px; flex-shrink:0;
+}
+@media(prefers-reduced-motion:no-preference) {
+    .profile-notice:not([hidden]) {animation:notice-in .18s ease-out}
+    @keyframes notice-in {from {opacity:0; transform:translateY(-6px)}}
+}
+.reading-stats {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+    margin:1.4rem 0 2rem; border-block:1px solid var(--detail-rule);
+}
+.reading-stats>div {padding:1rem .5rem 1rem 0; display:flex; flex-direction:column-reverse}
+.reading-stats>div:nth-child(n+5) {border-top:1px solid var(--detail-rule)}
+.reading-stats dt,.reading-highlights span {font:500 .92rem/1.4 system-ui,sans-serif}
+.reading-stats dd {
+    font-weight:600; font-size:clamp(1.45rem,2vw,2rem); line-height:1.2; margin:0 0 .4rem;
+    font-variant-numeric:tabular-nums; color:var(--link-color); overflow-wrap:anywhere;
+}
+.reading-highlights>div {
+    display:grid; grid-template-columns:minmax(210px,32%) 1fr auto;
+    gap:14px; align-items:baseline; padding:14px 0; border-bottom:1px solid var(--detail-rule);
+}
+.reading-highlights i {margin-right:10px; color:var(--link-color)}
+.reading-highlights a {overflow-wrap:anywhere; color:var(--link-color); text-decoration:none}
+.reading-highlights a:hover {text-decoration:underline}
+.reading-highlights small {opacity:.8}
+@media(max-width:960px) {
+    .reading-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .reading-stats>div:nth-child(n+3) {border-top:1px solid var(--detail-rule)}
+    .reading-highlights>div {grid-template-columns:minmax(0,1fr) auto; gap:6px}
+    .reading-highlights span {grid-column:1/-1}
+}
 .starting-notice {padding:1rem;background:var(--detail-soft);border-inline-start:3px solid var(--link-color)}
 #mainContent .profile-page {margin-inline:0;max-width:none;text-align:left}
 .profile-page .profile-sidebar>.card {background:var(--detail-soft);position:relative;box-shadow:none!important}
@@ -36,11 +84,17 @@
 #mainContent .reply-composer .btn-toolbar {display:flex;flex-wrap:wrap!important;gap:5px;overflow:visible;padding:5px;background:var(--detail-soft)}
 #mainContent .reply-composer .btn-toolbar button {background:transparent;border:0;color:var(--link-color);font:500 14px system-ui;padding:7px}
 #mainContent .reply-composer .btn-toolbar button:hover {background:var(--content-background-color)}
-#mainContent .reply-composer textarea[name=answer_text] {border:0!important;border-radius:0!important;border-bottom:2px solid var(--link-color)!important;background:transparent!important;color:var(--text-color)!important;box-shadow:none!important;min-height:clamp(215px,40vh,420px);font:inherit;width:100%;padding:12px 0}
+#mainContent .reply-composer textarea[name=answer_text] {border:0!important;border-radius:0!important;border-bottom:2px solid var(--link-color)!important;background:transparent!important;color:var(--text-color)!important;box-shadow:none!important;min-height:5.5rem;height:5.5rem;max-height:48dvh;overflow-y:auto;transition:none;font:inherit;width:100%;padding:12px 0}
 #mainContent .reply-composer textarea[name=answer_text]:focus {outline:none;border-bottom-width:3px!important}
 body.pen-focus {overflow:hidden}
 #mainContent .reply-composer.focused-editor {position:fixed;inset:0;z-index:1040;overflow:auto;padding:clamp(12px,4vw,50px)}
-#mainContent .focused-editor textarea[name=answer_text] {min-height:60dvh}
+#mainContent .reply-composer textarea[name=answer_text].writing {height:clamp(9rem,26dvh,16rem)}
+#mainContent .reply-composer.focused-editor textarea[name=answer_text] {height:54dvh;max-height:64dvh}
+#mainContent .profile-page .answer-date {color:var(--text-color)!important;opacity:.85}
+#mainContent .profile-page #answersSearchInput {border-color:var(--detail-rule)}
+#mainContent .profile-page #answersSearchInput:focus {border-color:var(--link-color)}
+.answer-edit-form textarea#id_answer_text.auto-expand {height:clamp(10rem,30dvh,20rem);max-height:55dvh}
+
 body.pen-focus :is(#mainNavbar,.floating-tools) {visibility:hidden}
 @media(max-width:767px) {
     #mainContent .profile-page .profile-sidebar {height:auto!important;max-height:none!important;position:static}
@@ -52,6 +106,7 @@ body.pen-focus :is(#mainNavbar,.floating-tools) {visibility:hidden}
 #mainContent .profile-page #answersList .card-body>.d-flex:first-child {
     display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;
 }
+.profile-page #answersList .answer-text p {text-align:left;overflow-wrap:anywhere}
 .profile-page #answersList .question-title {font-size:1.45em;overflow-wrap:anywhere}
 .profile-page #answersList .answer-date {display:block;margin:4px 0 0!important;font-size:.8em}
 .profile-page #answersList .delete-answer-btn {color:var(--text-color);border-color:var(--detail-rule)}

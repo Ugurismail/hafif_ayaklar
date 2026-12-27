@@ -185,6 +185,12 @@ def user_profile(request, username):
     # Sadece ilgili sekmenin contextini doldur
     if active_tab == 'girdiler':
         answers_list = Answer.objects.filter(user=profile_user).select_related('question', 'user').order_by('-created_at', '-pk')
+        query = request.GET.get('entry_q', '').strip()
+        context['entry_query'] = query
+        if query:
+            answers_list = answers_list.filter(
+                Q(answer_text__icontains=query) | Q(question__question_text__icontains=query)
+            )
         answer_paginator = Paginator(answers_list, 10)
         answer_page = request.GET.get('answer_page', 1)
         try:
@@ -480,6 +486,8 @@ def user_profile(request, username):
             item['object'].answer_text for item in context['saved_items_page'] if item['type'] == 'answer'
         )
     with preload_content_links(texts):
+        if active_tab == 'girdiler' and request.GET.get('entries_only') == '1':
+            return render(request, 'core/_profile_entries.html', context)
         return render(request, 'core/user_profile.html', context)
 
 

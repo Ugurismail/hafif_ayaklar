@@ -60,7 +60,11 @@
 {% block content %}
 <div class="container-fluid profile-page mt-5"{% if is_own_profile %} data-own-profile{% endif %}>
   <div class="row">
-    <!-- Sol Panel: Profil Kartı -->
+    <aside class="profile-notice" hidden>
+      <i class="bi bi-camera-video-off" aria-hidden="true"></i>
+      <span role="status"></span>
+      <button type="button" aria-label="Kapat"><i class="bi bi-x-lg"></i></button>
+    </aside>
     <div class="col-md-3 mb-4 profile-sidebar">
       <div class="card border-0 shadow-medium">
         <div class="card-body text-center">
@@ -239,82 +243,12 @@
           <div class="mt-3">
             <div class="mb-3">
               <h2 class="entries-heading">Entryler <small>{{ answers.paginator.count }}</small></h2>
-              <input type="text" id="answersSearchInput" class="form-control" placeholder="Girdi veya soru/başlık ara...">
+              <input type="text" id="answersSearchInput" value="{{ entry_query }}" spellcheck="false" aria-label="Girdi veya soru/başlık ara" class="form-control" placeholder="Girdi veya soru/başlık ara...">
             </div>
-            <div id="answersList">
-              {% for answer in answers %}
-                <div class="card mb-3 shadow-subtle border-0 answer-card answer" data-answer-id="{{ answer.id }}">
-                  <div class="card-body">
-                    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between">
-                      <div>
-                        <a href="{% url 'single_answer' answer.question.slug answer.id %}" class="fw-bold text-decoration-none question-title">
-                          {{ answer.question.question_text }}
-                        </a>
-                        <span class="text-muted ms-2 small answer-date">({{ answer.created_at|date:"d M Y H:i" }})</span>
-                      </div>
-                      {% if answer.user == request.user %}
-                        {% include 'core/_entry_book_action.html' with entry=answer %}
-                        <button type="button" class="btn btn-sm btn-outline-theme-secondary delete-answer-btn"
-                                data-answer-id="{{ answer.id }}">
-                          Sil
-                        </button>
-                      {% endif %}
-                    </div>
-                    <div class="mt-2 answer-text">
-                      {% if answer.answer_text|length > 1000 %}
-                        <div id="answer-summary-profile-{{ answer.id }}">
-                          {{ answer.answer_text|truncate_math_safe:1000|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }} ...
-                        </div>
-                        <div id="answer-full-profile-{{ answer.id }}" style="display: none;">
-                          {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
-                        </div>
-                        <a href="#" class="read-more" data-answer-id="profile-{{ answer.id }}">Tümünü Göster</a>
-                      {% else %}
-                        {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
-                      {% endif %}
-                    </div>
-                  </div>
-                </div>
-              {% empty %}
-                <p>Henüz entry yok.</p>
-              {% endfor %}
+            <div id="profileEntries" aria-live="polite">
+              {% include 'core/_profile_entries.html' %}
             </div>
-            {% if answers %}
-              <p id="answerPageSummary" class="text-center text-muted mb-2">Sayfa {{ answers.number }} / {{ answers.paginator.num_pages }}</p>
-            {% endif %}
-            {% if answers and answers.paginator.num_pages > 1 %}
-              <nav aria-label="Girdiler Sayfaları" aria-describedby="answerPageSummary">
-                <ul class="pagination custom-pagination">
-                  {% if answers.has_previous %}
-                    <li class="page-item">
-                      <a class="page-link" href="?answer_page={{ answers.previous_page_number }}&tab=girdiler" aria-label="Önceki">&laquo;</a>
-                    </li>
-                  {% else %}
-                    <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
-                  {% endif %}
-                  <li class="page-item">
-                    <select class="form-select" id="answerPageSelect" aria-label="Girdi sayfası" style="width: auto; display: inline-block; margin-left: 5px;">
-                      {% for num in answers.paginator.page_range %}
-                        <option value="{{ num }}" {% if answers.number == num %} selected {% endif %}>{{ num }}</option>
-                      {% endfor %}
-                    </select>
-                  </li>
-                  {% if answers.has_next %}
-                    <li class="page-item">
-                      <a class="page-link" href="?answer_page={{ answers.next_page_number }}&tab=girdiler" aria-label="Sonraki">&raquo;</a>
-                    </li>
-                  {% else %}
-                    <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
-                  {% endif %}
-                </ul>
-              </nav>
-              <script>
-                document.getElementById('answerPageSelect').addEventListener('change', function() {
-                  var selectedPage = this.value;
-                  window.location.href = "?answer_page=" + selectedPage + "&tab=girdiler";
-                });
-              </script>
-            {% endif %}
+            <p id="entriesError" role="status" hidden>Arama tamamlanamadı. Lütfen tekrar deneyin.</p>
           </div>
         </div>
 
@@ -456,95 +390,22 @@
         <!-- İstatistikler Sekmesi -->
         <div class="tab-pane fade {% if active_tab == 'istatistikler' %}show active{% endif %}" id="istatistikler" role="tabpanel" aria-labelledby="istatistikler-tab">
           <div class="mt-3">
-            <h5 class="mb-4">İstatistikler</h5>
-            <div class="stats-grid">
-              <div class="stat-card">
-                <div class="stat-value">{{ total_upvotes }} / {{ total_downvotes }}</div>
-                <div class="stat-label">Beğeni / Beğenmeme</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ total_entries }}</div>
-                <div class="stat-label">Toplam Entry</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ total_words }}</div>
-                <div class="stat-label">Toplam Kelime</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ total_chars }}</div>
-                <div class="stat-label">Karakter</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ avg_words_per_entry|floatformat:1 }}</div>
-                <div class="stat-label">Girdi Başına Ort. Kelime</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ total_saves }}</div>
-                <div class="stat-label">Kaydedilme</div>
-              </div>
-              <div class="stat-card">
-                <div class="stat-value">{{ total_references }}</div>
-                <div class="stat-label">Kaynak</div>
-              </div>
+            <h2 class="entries-heading">Genel bakış</h2>
+            <dl class="reading-stats">
+              <div><dt>Girdi</dt><dd>{{ total_entries }}</dd></div>
+              <div><dt>Kelime</dt><dd>{{ total_words }}</dd></div>
+              <div><dt>Karakter</dt><dd>{{ total_chars }}</dd></div>
+              <div><dt>Girdi başına kelime</dt><dd>{{ avg_words_per_entry|floatformat:1 }}</dd></div>
+              <div><dt>Olumlu oy</dt><dd>{{ total_upvotes }}</dd></div>
+              <div><dt>Olumsuz oy</dt><dd>{{ total_downvotes }}</dd></div>
+              <div><dt>Kaydedilme</dt><dd>{{ total_saves }}</dd></div>
+              <div><dt>Kaynak</dt><dd>{{ total_references }}</dd></div>
+            </dl>
+            <div class="reading-highlights">
+              {% include "core/_profile_highlight.html" with entry=most_upvoted_entry count=most_upvoted_entry.upvotes label="En çok olumlu oy alan" icon="chevron-up" %}
+              {% include "core/_profile_highlight.html" with entry=most_downvoted_entry count=most_downvoted_entry.downvotes label="En çok olumsuz oy alan" icon="chevron-down" %}
+              {% include "core/_profile_highlight.html" with entry=most_saved_entry count=most_saved_entry.save_count label="En çok kaydedilen" icon="bookmark" %}
             </div>
-            <h6>En Çok Upvote Alan Girdi:</h6>
-            {% if most_upvoted_entry %}
-              {% if most_upvoted_entry|instance_of:'Question' %}
-                <p>Soru/başlık:
-                  <a href="{% url 'question_detail' most_upvoted_entry.slug %}" class="text-decoration-none">
-                    {{ most_upvoted_entry.question_text }}
-                  </a>
-                  ({{ most_upvoted_entry.upvotes }} upvotes)
-                </p>
-              {% elif most_upvoted_entry|instance_of:'Answer' %}
-                <p>Yanıt:
-                  <a href="{% url 'question_detail' most_upvoted_entry.question.slug %}" class="text-decoration-none">
-                    {{ most_upvoted_entry.question.question_text }}
-                  </a>
-                  ({{ most_upvoted_entry.upvotes }} upvotes)
-                </p>
-              {% endif %}
-            {% else %}
-              <p>Henüz upvote alan bir girdi yok.</p>
-            {% endif %}
-            <h6>En Çok Downvote Alan Girdi:</h6>
-            {% if most_downvoted_entry %}
-              {% if most_downvoted_entry|instance_of:'Question' %}
-                <p>Soru/başlık:
-                  <a href="{% url 'question_detail' most_downvoted_entry.slug %}" class="text-decoration-none">
-                    {{ most_downvoted_entry.question_text }}
-                  </a>
-                  ({{ most_downvoted_entry.downvotes }} downvotes)
-                </p>
-              {% elif most_downvoted_entry|instance_of:'Answer' %}
-                <p>Yanıt:
-                  <a href="{% url 'question_detail' most_downvoted_entry.question.slug %}" class="text-decoration-none">
-                    {{ most_downvoted_entry.question.question_text }}
-                  </a>
-                  ({{ most_downvoted_entry.downvotes }} downvotes)
-                </p>
-              {% endif %}
-            {% else %}
-              <p>Henüz downvote alan bir girdi yok.</p>
-            {% endif %}
-            <h6>En Çok Kaydedilen Girdi:</h6>
-            {% if most_saved_entry %}
-              {% if most_saved_entry|instance_of:'Question' %}
-                <p>Soru/başlık:
-                  <a href="{% url 'question_detail' most_saved_entry.slug %}" class="text-decoration-none">
-                    {{ most_saved_entry.question_text }}
-                  </a>
-                </p>
-              {% elif most_saved_entry|instance_of:'Answer' %}
-                <p>Yanıt:
-                  <a href="{% url 'question_detail' most_saved_entry.question.slug %}" class="text-decoration-none">
-                    {{ most_saved_entry.question.question_text }}
-                  </a>
-                </p>
-              {% endif %}
-            {% else %}
-              <p>Henüz kaydedilen bir girdi yok.</p>
-            {% endif %}
           </div>
         </div>
         <!-- Tanımlarım Sekmesi -->
@@ -1242,37 +1103,6 @@ document.addEventListener('DOMContentLoaded', function() {
 }
 
 
-  // 5. Soru/başlık, yanıt ve kaydedilenler için render fonksiyonları
-  function renderAnswers(data, container) {
-  if (data.answers && data.answers.length > 0) {
-    $.each(data.answers, function(i, answer) {
-      var card = `
-        <div class="card mb-3 shadow-sm border-0">
-          <div class="card-body">
-            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between">
-              <div>
-                <a href="${answer.question_url}" class="fw-bold text-primary text-decoration-none">
-                  ${answer.question_text}
-                </a>
-                <span class="text-muted ms-2 small">(${answer.created_at})</span>
-              </div>
-            </div>
-            <div class="mt-2">
-              <a href="${answer.detail_url}" class="text-body text-decoration-none">
-                ${answer.answer_text}
-              </a>
-            </div>
-          </div>
-        </div>
-      `;
-      container.append(card);
-    });
-  } else {
-    container.append('<p>Sonuç bulunamadı.</p>');
-  }
-}
-
-
 function renderSavedItems(data, container) {
   if (data.saved_items && data.saved_items.length > 0) {
     $.each(data.saved_items, function(i, item) {
@@ -1397,13 +1227,6 @@ function renderSavedItems(data, container) {
     'kaynaklarim'
   );
   setupDynamicSearch(
-    '#answersSearchInput',
-    "{% url 'get_user_answers' %}?username=" + profileUsername,
-    '#answersList',
-    renderAnswers,
-    'girdiler'
-  );
-  setupDynamicSearch(
     '#savedItemsSearchInput',
     "{% url 'get_saved_items' %}?username=" + profileUsername,
     '#savedItemsList',
@@ -1459,9 +1282,9 @@ function debounce(func, delay) {
   }
 
   // 9. Sabitlenmiş girdi "read-more" işlevi
-  var readMoreLinks = document.querySelectorAll('.read-more');
-  readMoreLinks.forEach(function(link) {
-    link.addEventListener('click', function(event) {
+  document.addEventListener('click', function(event) {
+      const link = event.target.closest('.profile-page .read-more');
+      if (!link) return;
       event.preventDefault();
       var answerId = link.getAttribute('data-answer-id');
       var summary = document.getElementById('answer-summary-' + answerId);
@@ -1477,7 +1300,6 @@ function debounce(func, delay) {
           link.textContent = 'Daha az göster';
         }
       }
-    });
   });
 
   // 10. Yanıt silme işlemi (modal ile)
