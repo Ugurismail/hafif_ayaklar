@@ -1,4 +1,18 @@
 document.addEventListener('DOMContentLoaded', () => {
+    // Only ordinary in-site navigation opts in. Direct links, browser
+    // refreshes, guests and browsers without fetch retain the complete feed.
+    const home = document.querySelector('#mainNavbar[data-status-user] .navbar-brand');
+    if (home && window.fetch && window.AbortController) {
+        home.addEventListener('click', event => {
+            if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey ||
+                event.altKey || event.shiftKey) return;
+            const url = new URL(home.href);
+            url.searchParams.set('quick_home', '1');
+            event.preventDefault();
+            location.assign(url);
+        });
+    }
+
     const banner = document.querySelector('.profile-notice');
     if (banner) {
         let timeout;

@@ -2,7 +2,7 @@
 {% for answer in answers %}
 <div class="card mb-3" id="answer-{{ answer.id }}">
     <div class="card-body">
-        <div class="answer-text">{{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}</div>
+        <div class="answer-text">{{ answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}</div>
 
         {# Kaynakça Bölümü #}
         {% with bibliography=answer.answer_text|extract_bibliography %}

@@ -5,6 +5,7 @@ Question page/create/delete views.
 import re
 from ..answer_drafts import draft_pk, editor_context, publish_answer, render_editor
 from ..reference_history import bind_saved_answer
+import time
 from collections import defaultdict
 
 from django.contrib import messages
@@ -20,15 +21,13 @@ from django.views.decorators.cache import never_cache
 
 from ..answer_git import attach_answer_revision_metadata
 from ..content_link_preload import preload_content_links
-from ..services import VoteSaveService
+from ..services import VoteSaveService, with_answer_flags, with_question_flags
 from ..forms import AnswerForm, QuestionForm, StartingQuestionForm
 from ..models import (
     Answer,
-    AnswerFollow,
     Definition,
     Kenarda,
     Question,
-    QuestionFollow,
     QuestionRelationship,
     StartingQuestion,
     UserProfile,
@@ -68,7 +67,8 @@ def _normalize_answer_text(value: str) -> str:
 def question_detail(request, slug):
     left_context = left_frame_context(request, 'q_page')
 
-    question = get_object_or_404(Question.objects.select_related('user'), slug=slug)
+    questions = with_question_flags(Question.objects.select_related('user'), request.user)
+    question = get_object_or_404(questions, slug=slug)
 
     my_answers = request.GET.get('my_answers')
     followed = request.GET.get('followed')
@@ -88,7 +88,7 @@ def question_detail(request, slug):
         all_answers = all_answers.filter(answer_text__icontains=keyword)
 
     a_page_number = request.GET.get('a_page', 1)
-    a_paginator = Paginator(all_answers, 10)
+    a_paginator = Paginator(with_answer_flags(all_answers, request.user, follows=True), 10)
     answers_page = a_paginator.get_page(a_page_number)
     answers_page.object_list = attach_answer_revision_metadata(list(answers_page.object_list), current_user=request.user)
 
@@ -100,7 +100,6 @@ def question_detail(request, slug):
     else:
         form = AnswerForm()
 
-    VoteSaveService.annotate_user_votes(answers_page, request.user, Answer)
     saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(answers_page, request.user, Answer)
 
     subquestion_rels = QuestionRelationship.objects.filter(
@@ -125,24 +124,13 @@ def question_detail(request, slug):
         parents_map[rel.parent].append(rel.user)
 
     has_parent = request.user.is_authenticated and any(rel.user_id == request.user.pk for rel in parent_rels)
-    is_on_map = has_parent or StartingQuestion.objects.filter(question=question).exists()
+    is_on_map = has_parent or question.is_start
     parents_list = [
         {'question': parent, 'added_by_users': users}
         for parent, users in parents_map.items()
     ]
 
-    user_is_following_question = False
-    followed_answer_ids = []
-    if request.user.is_authenticated:
-        user_is_following_question = QuestionFollow.objects.filter(
-            user=request.user,
-            question=question
-        ).exists()
-
-        followed_answer_ids = list(AnswerFollow.objects.filter(
-            user=request.user,
-            answer__in=answers_page
-        ).values_list('answer_id', flat=True))
+    followed_answer_ids = [a.pk for a in answers_page if getattr(a, 'viewer_follows', False)]
 
     context = {
         'question': question,
@@ -156,12 +144,13 @@ def question_detail(request, slug):
         'filter_username': username,
         'filter_keyword': keyword,
         'is_on_map': is_on_map,
-        'user_is_following_question': user_is_following_question,
+        'user_is_following_question': getattr(question, 'viewer_follows', False),
         'followed_answer_ids': followed_answer_ids,
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
         **editor_context(request, question),
     }
+    request.page_render_start = time.perf_counter()
     with preload_content_links(answer.answer_text for answer in answers_page):
         return render_editor(request, 'core/question_detail.html', context)
 

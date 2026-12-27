@@ -87,6 +87,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var textarea = document.getElementById('id_answer_text') || document.querySelector('textarea[name="answer_text"]');
     if (!root || !textarea) return;
 
+    var mobile = window.matchMedia('(max-width: 767.98px), (pointer: coarse) and (max-width: 1024px)');
     var previewEndpoint = '/answer/preview/';
     var lastRenderedContent = null;
     var debounceTimer = null;
@@ -106,6 +107,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function renderPreviewNow() {
+      if (mobile.matches || pageIsLeaving) return;
       var content = textarea.value || '';
       if (!content.trim()) {
         clearPreview();
@@ -146,7 +148,7 @@ document.addEventListener('DOMContentLoaded', function() {
           });
         })
         .then(function(result) {
-          if (!result.ok || !result.data || result.data.status !== 'ok') {
+          if (mobile.matches || !result.ok || !result.data || result.data.status !== 'ok') {
             return;
           }
           if ((textarea.value || '') !== content) {
@@ -169,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function() {
           activePreviewController = null;
           var latestContent = textarea.value || '';
           if (
-            !pageIsLeaving &&
+            !mobile.matches && !pageIsLeaving &&
             latestContent.trim() &&
             latestContent !== lastRenderedContent &&
             (pendingPreview || latestContent !== content)
@@ -188,7 +190,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function schedulePreview() {
       lastInputAt = Date.now();
       clearTimeout(debounceTimer);
-      if (!(textarea.value || '').trim()) {
+      if (mobile.matches || !(textarea.value || '').trim()) {
         pendingPreview = false;
         if (activePreviewController) activePreviewController.abort();
         clearPreview();
@@ -218,9 +220,9 @@ document.addEventListener('DOMContentLoaded', function() {
       if (pendingPreview) schedulePreview();
     });
 
-    if ((textarea.value || '').trim()) {
-      debounceTimer = setTimeout(renderPreviewNow, previewDebounceMs);
-    }
+    if (mobile.addEventListener) mobile.addEventListener('change', schedulePreview);
+    else mobile.addListener(schedulePreview);
+    schedulePreview();
   }
 
   initAnswerLivePreview();

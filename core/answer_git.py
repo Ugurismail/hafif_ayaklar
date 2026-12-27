@@ -32,9 +32,9 @@ def ensure_initial_revision(answer):
     )
 
 
-def render_answer_content_html(raw_text):
+def render_answer_content_html(raw_text, *, published=False):
     from .templatetags.custom_tags import (
-        safe_markdownify,
+        safe_markdownify, published_markdown,
         spoiler_link,
         bkz_link,
         tanim_link,
@@ -44,7 +44,8 @@ def render_answer_content_html(raw_text):
         collapsible_images,
     )
 
-    rendered = safe_markdownify(raw_text or '', "default")
+    render_text = published_markdown if published else safe_markdownify
+    rendered = render_text(raw_text or '', "default")
     if '-g-' in rendered or '--gizli--' in rendered:
         rendered = spoiler_link(rendered)
     if '(' in rendered:

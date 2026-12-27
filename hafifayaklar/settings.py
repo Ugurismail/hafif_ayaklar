@@ -42,6 +42,11 @@ LOGIN_RATE_LIMIT_PER_ACCOUNT_IP = 10
 # Keep the 500 recent previews out of the shared cache used by visits and other features.
 CACHES = {
     'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'published_text': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'published-markdown',
+        'OPTIONS': {'MAX_ENTRIES': 384, 'CULL_FREQUENCY': 8},
+    },
     'homepage_cards': {
         'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
         'LOCATION': 'homepage-cards',

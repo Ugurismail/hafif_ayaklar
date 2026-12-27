@@ -117,15 +117,15 @@
         <div class="card-body">
           {% if pinned_entry.answer.answer_text|length > 500 %}
             <div id="answer-summary-{{ pinned_entry.answer.id }}" class="mb-2">
-              {{ pinned_entry.answer.answer_text|truncate_math_safe:500|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}...
+              {{ pinned_entry.answer.answer_text|truncate_math_safe:500|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}...
             </div>
             <div id="answer-full-{{ pinned_entry.answer.id }}" class="mb-2" style="display: none;">
-              {{ pinned_entry.answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+              {{ pinned_entry.answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
             </div>
             <a href="#" class="read-more" data-answer-id="{{ pinned_entry.answer.id }}">Tümünü Göster</a>
           {% else %}
             <div>
-              {{ pinned_entry.answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+              {{ pinned_entry.answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
             </div>
           {% endif %}
         </div>
@@ -998,7 +998,7 @@ document.addEventListener('DOMContentLoaded', function() {
 {% endblock content %}
 
 {% block extra_js %}
-<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text5"></script>
+<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text6"></script>
 <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script src="{% static 'js/reference_usage_modal.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script src="{% static 'js/invitation_copy.js' %}?v={{ STATIC_ASSET_VERSION }}-copy2" defer></script>

@@ -15,6 +15,7 @@ User-related views
 
 import re
 import colorsys
+import time
 from collections import Counter
 
 from django.contrib import messages
@@ -34,7 +35,7 @@ from django.views.decorators.http import require_POST
 from ..content_link_preload import preload_content_links
 from ..models import (
     Invitation, InvitationTransfer, UserProfile, Question, Answer,
-    SavedItem, PinnedEntry, Definition, Reference,
+    SavedItem, Definition, Reference,
     AnswerRevision, QuestionRelationship,
 )
 from ..forms import ProfilePhotoForm
@@ -96,7 +97,7 @@ def user_profile(request, username):
         links = UserProfile.following.through.objects.filter(**{field: OuterRef('userprofile__pk')})
         return Subquery(links.values(field).annotate(n=Count('pk')).values('n'))
 
-    profiles = User.objects.select_related('userprofile').annotate(
+    profiles = User.objects.select_related('userprofile', 'pinnedentry__answer__question').annotate(
         followers_total=follow_count('to_userprofile_id'),
         following_total=follow_count('from_userprofile_id'),
     )
@@ -176,11 +177,7 @@ def user_profile(request, username):
         user_profile.followers.filter(user=request.user).exists()
     )
 
-    # Sabitlenmiş entry
-    try:
-        context['pinned_entry'] = PinnedEntry.objects.select_related('answer__question').get(user=profile_user)
-    except PinnedEntry.DoesNotExist:
-        context['pinned_entry'] = None
+    context['pinned_entry'] = getattr(profile_user, 'pinnedentry', None)
 
     # Sadece ilgili sekmenin contextini doldur
     if active_tab == 'girdiler':
@@ -343,9 +340,15 @@ def user_profile(request, username):
             return text
 
         all_word_counts = Counter()
-        total_chars = total_entries = 0
+        total_chars = total_entries = total_upvotes = total_downvotes = 0
+        include_votes = active_tab == 'istatistikler'
         for queryset, field in ((questions_list, 'question_text'), (answers_list, 'answer_text')):
-            for text in queryset.values_list(field, flat=True).iterator(chunk_size=200):
+            columns = (field, 'upvotes', 'downvotes') if include_votes else (field,)
+            for row in queryset.values_list(*columns).iterator(chunk_size=200):
+                text = row[0]
+                if include_votes:
+                    total_upvotes += row[1] or 0
+                    total_downvotes += row[2] or 0
                 if not text:
                     continue
                 entry = clean_text_for_word_count(text)
@@ -403,12 +406,6 @@ def user_profile(request, username):
             'search_word_count': search_word_count,
         })
         if active_tab == 'istatistikler':
-            vote_totals = [
-                qs.aggregate(up=Sum('upvotes', default=0), down=Sum('downvotes', default=0))
-                for qs in (questions_list, answers_list)
-            ]
-            total_upvotes = sum(row['up'] for row in vote_totals)
-            total_downvotes = sum(row['down'] for row in vote_totals)
             content_type_question = ContentType.objects.get_for_model(Question)
             content_type_answer = ContentType.objects.get_for_model(Answer)
             total_saves = SavedItem.objects.filter(
@@ -485,6 +482,7 @@ def user_profile(request, username):
         texts.extend(
             item['object'].answer_text for item in context['saved_items_page'] if item['type'] == 'answer'
         )
+    request.page_render_start = time.perf_counter()
     with preload_content_links(texts):
         if active_tab == 'girdiler' and request.GET.get('entries_only') == '1':
             return render(request, 'core/_profile_entries.html', context)

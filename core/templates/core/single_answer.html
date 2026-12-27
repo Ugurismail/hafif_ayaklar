@@ -64,9 +64,9 @@
                     {% endif %}
                   
                     {# YENİ: Eğer bu başlık bir anketle ilişkiliyse, anket ikonunu göster #}
-                    {% with poll=question.poll_set.first %}
-                    {% if poll %}
-                    <span class="ms-2 poll-icon-wrapper" data-poll-id="{{ poll.id }}">
+                    {% with poll_id=question.first_poll_id %}
+                    {% if poll_id %}
+                    <span class="ms-2 poll-icon-wrapper" data-poll-id="{{ poll_id }}">
                       <i class="bi bi-pie-chart poll-icon topic-small-icon"></i>
                     </span>
                     {% endif %}
@@ -137,7 +137,7 @@
             <!-- Odaklanılan Yanıt -->
             <div class="card mb-3 answer" id="answer-{{ focused_answer.id }}">
                 <div class="card-body">
-                    <div class="answer-text" id="answerTextContent">{{ focused_answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}</div>
+                    <div class="answer-text" id="answerTextContent">{{ focused_answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}</div>
 
                     {% if focused_answer.additional_contributors or focused_pending_contributors or focused_rejected_contributors or focused_answer.current_user_can_review_revision or focused_open_suggestions %}
                     <div class="mt-3 pt-3 border-top">
@@ -763,7 +763,7 @@
 {% endblock %}
 
 {% block extra_js %}
-{% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text5"></script>{% endif %}
+{% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text6"></script>{% endif %}
 <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {

@@ -1,5 +1,8 @@
 import re
 import unicodedata
+from hashlib import blake2s
+
+from django.core.cache import caches
 
 from django import template
 from django.urls import reverse
@@ -359,6 +362,9 @@ def collapsible_images(text):
     if not text:
         return ""
 
+    if '<img' not in text.lower():
+        return mark_safe(text)
+
     def parse_attrs(raw_attrs):
         attrs = {}
         for key, value in re.findall(r'([a-zA-Z_:][a-zA-Z0-9_:\-]*)\s*=\s*"([^"]*)"', raw_attrs):
@@ -445,6 +451,33 @@ def hashtag_link(text):
 
 @register.filter
 def safe_markdownify(text, arg='default'):
+    return _finish_markdown(*_prepare_markdown(text, arg)) if text else ""
+
+
+# A single plain sentence without markup, URLs, lists or HTML. Escape even
+# this narrow subset. Everything else still goes through Markdown and Bleach.
+_PLAIN_SENTENCE = re.compile(r'[A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü0-9 ,!?…]*(?:\.{1,3})?')
+
+
+@register.filter
+def published_markdown(text, arg='default'):
+    # Only persisted public entries use this cache. Never cache page HTML,
+    # draft text, viewer controls or the availability of linked entries.
+    if not text or len(text) > 64000 or re.search(DIAGRAM_MARKER_PATTERN, text):
+        return safe_markdownify(text, arg)
+    if arg == 'default' and text[-1] != ' ' and _PLAIN_SENTENCE.fullmatch(text):
+        return mark_safe('<p>' + str(escape(text)) + '</p>')
+    key = 'entry:v1:' + blake2s((arg + '\0' + text).encode()).hexdigest()
+    cache = caches['published_text']
+    prepared = cache.get(key)
+    if prepared is None:
+        prepared = _prepare_markdown(text, arg)
+        if len(prepared[0].encode()) <= 65536:
+            cache.set(key, prepared, 600)
+    return _finish_markdown(*prepared)
+
+
+def _prepare_markdown(text, arg):
     """
     Markdownify with hashtag protection
     Converts hashtags after markdown only on text nodes, so URL fragments
@@ -453,10 +486,7 @@ def safe_markdownify(text, arg='default'):
     """
     import uuid
     from markdownify.templatetags.markdownify import markdownify as original_markdownify
-    from core.entry_references import link_entry_references, transform_markdown_prose
-
-    if not text:
-        return ""
+    from core.entry_references import transform_markdown_prose
 
     text_with_placeholders = text
     hashtag_map = {}
@@ -734,7 +764,14 @@ def safe_markdownify(text, arg='default'):
     for placeholder, hashtag_html in hashtag_map.items():
         markdown_result = markdown_result.replace(placeholder, hashtag_html)
 
-    # Restore math blocks last (still HTML-escaped so it stays safe).
+    return markdown_result, escaped_entry_map, math_map
+
+
+def _finish_markdown(markdown_result, escaped_entry_map, math_map):
+    from core.entry_references import link_entry_references
+
+    # Resolve references against the current request, then restore literal text.
+
     if '#' in markdown_result:
         markdown_result = link_entry_references(markdown_result)
     for placeholder, literal in escaped_entry_map.items():

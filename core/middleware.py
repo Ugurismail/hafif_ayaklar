@@ -72,6 +72,14 @@ class ServerTimingMiddleware:
             f'python;dur={application_ms:.1f}'
             + (f', {view_timing}' if view_timing else '')
         )
+        render_start = getattr(request, 'page_render_start', None)
+        if render_start is not None:
+            # Wall-clock phases include their SQL. Thread CPU overlaps both.
+            response['Server-Timing'] += (
+                f', page-data;dur={(render_start - started_at) * 1000:.1f}'
+                f', page-render;dur={(end - render_start) * 1000:.1f}'
+                f', page-cpu;dur={(time.thread_time() - cpu_start) * 1000:.1f}'
+            )
         if response.status_code == 302 and hasattr(request, 'login_phases'):
             # These five elapsed intervals partition app time. CPU and SQL overlap them.
             auth_start, auth_end, session_end, auth_cpu, password_times = request.login_phases

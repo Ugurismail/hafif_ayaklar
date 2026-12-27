@@ -181,6 +181,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    const homeUrl = new URL(location.href);
+    if (homeUrl.searchParams.get('quick_home') === '1') {
+        homeUrl.searchParams.delete('quick_home');
+        history.replaceState(history.state, '', homeUrl);
+    }
     const pending = document.querySelector('[data-home-cards]');
     if (pending) {
         const status = pending.querySelector('[role="status"]');

@@ -1,5 +1,6 @@
 """Site/home related views."""
 
+from functools import partial
 import random
 import time
 from hashlib import blake2s
@@ -17,16 +18,18 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_GET
 from django.views.decorators.vary import vary_on_headers
 
-from ..answer_git import attach_answer_revision_metadata, render_answer_content_html
+from ..answer_git import attach_answer_revision_metadata, render_answer_content_html as _render_answer_content_html
 from ..content_link_preload import preload_content_links
 from ..models import Answer, Question, QuestionRelationship, Reference, StartingQuestion, UserProfile, Vote
 from ..querysets import get_active_left_frame_pin_q, get_today_questions_queryset
 from ..left_frame import left_frame_context
-from ..services import VoteSaveService
+from ..services import VoteSaveService, with_answer_flags
 from ..templatetags.custom_tags import truncate_math_safe
 from ..utils import build_reference_usage_counts, paginate_queryset
 from ..visitor_statistics import today_visitors, visitor_report
 from ..word_statistics import site_text_statistics
+
+render_answer_content_html = partial(_render_answer_content_html, published=True)
 
 HOMEPAGE_ANSWER_CACHE_SECONDS = 120
 HOMEPAGE_STATIC_CARD_SECONDS = 3600
@@ -91,7 +94,7 @@ def _attach_homepage_answer_content(answers):
 def _home_card_context(selected_answer_ids, user):
     answer_map = {
         answer.id: answer
-        for answer in Answer.objects.filter(id__in=selected_answer_ids).select_related(
+        for answer in with_answer_flags(Answer.objects.filter(id__in=selected_answer_ids), user).select_related(
             'question',
             'user',
         ).only(
@@ -107,7 +110,6 @@ def _home_card_context(selected_answer_ids, user):
     attach_answer_revision_metadata(random_items, current_user=user)
 
     if random_items:
-        VoteSaveService.annotate_user_votes(random_items, user, Answer)
         saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(random_items, user, Answer)
     else:
         saved_answer_ids = set()
@@ -160,7 +162,10 @@ def user_homepage(request):
     )
     # Sample only once. A refresh, non-JS login or ordinary visit still gets the full list.
     remaining = ''
-    if request.user.is_authenticated and request.session.pop('progressive_home', False) and len(selected_answer_ids) > 4:
+    progressive = request.user.is_authenticated and (
+        request.session.pop('progressive_home', False) or request.GET.get('quick_home') == '1'
+    )
+    if progressive and len(selected_answer_ids) > 4:
         remaining = signing.dumps(selected_answer_ids[4:], salt=f'home-cards:{request.user.pk}')
         selected_answer_ids = selected_answer_ids[:4]
     context = _home_card_context(selected_answer_ids, request.user)
@@ -274,6 +279,7 @@ def site_statistics(request):
         )
     elif tab == 'references':
         context['top_references'] = _reference_statistics(request)
+    request.page_render_start = time.perf_counter()
     return render(request, 'core/site_statistics.html', context)
 
 

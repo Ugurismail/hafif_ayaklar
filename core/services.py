@@ -4,8 +4,40 @@ Business logic extracted from views for reusability
 """
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Case, Count, IntegerField, Max, Value, When
-from .models import Vote, SavedItem
+from django.db.models import Case, Count, Exists, IntegerField, Max, OuterRef, Subquery, Value, When
+from django.db.models.functions import Coalesce
+
+from .models import AnswerFollow, Vote, SavedItem, QuestionFollow, StartingQuestion, Poll
+
+
+def with_question_flags(rows, user):
+    rows = rows.annotate(
+        is_start=Exists(StartingQuestion.objects.filter(question_id=OuterRef('pk'))),
+        first_poll_id=Subquery(Poll.objects.filter(
+            related_question_id=OuterRef('pk'),
+        ).order_by('pk').values('pk')[:1]),
+    )
+    if user.is_authenticated:
+        rows = rows.annotate(viewer_follows=Exists(QuestionFollow.objects.filter(
+            question_id=OuterRef('pk'), user=user,
+        )))
+    return rows
+
+
+def with_answer_flags(rows, user, *, follows=False):
+    # Indexed scalar lookups on just the page being fetched. No join fan-out.
+    if not user.is_authenticated:
+        return rows.annotate(user_vote_value=Value(0))
+    votes = Vote.objects.filter(
+        user=user, content_type=ContentType.objects.get_for_model(rows.model),
+        object_id=OuterRef('pk'),
+    ).values('value')
+    rows = rows.annotate(user_vote_value=Coalesce(Subquery(votes), 0))
+    if follows:
+        rows = rows.annotate(viewer_follows=Exists(AnswerFollow.objects.filter(
+            answer_id=OuterRef('pk'), user=user,
+        )))
+    return rows
 
 
 class VoteSaveService:

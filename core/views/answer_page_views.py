@@ -2,6 +2,7 @@
 Answer page/create/edit/delete views.
 """
 
+import time
 from collections import defaultdict
 from datetime import datetime
 
@@ -29,16 +30,14 @@ from ..content_link_preload import preload_content_links
 from ..forms import AnswerForm
 from ..models import (
     Answer,
-    AnswerFollow,
     Question,
-    QuestionFollow,
     QuestionRelationship,
     SavedItem,
     StartingQuestion,
     UserProfile,
 )
 from ..left_frame import left_frame_context
-from ..services import VoteSaveService
+from ..services import VoteSaveService, with_answer_flags, with_question_flags
 from ..utils import paginate_queryset
 
 
@@ -181,7 +180,6 @@ def delete_answer(request, answer_id):
 
 def _entry_card_context(answers, user):
     attach_answer_revision_metadata(answers, current_user=user)
-    VoteSaveService.annotate_user_votes(answers, user, Answer)
     ids, counts = VoteSaveService.get_save_info(answers, user, Answer)
     return {'saved_answer_ids': ids, 'answer_save_dict': counts}
 
@@ -214,8 +212,9 @@ def _reply_batch(others, answer_id, cursor):
 @never_cache
 @vary_on_headers("X-Entry-Section", "X-Entry-Cursor")
 def single_answer(request, slug, answer_id):
-    question = get_object_or_404(Question.objects.select_related('user'), slug=slug)
-    answers = question.answers.select_related('user')
+    questions = with_question_flags(Question.objects.select_related('user'), request.user)
+    question = get_object_or_404(questions, slug=slug)
+    answers = with_answer_flags(question.answers.select_related('user'), request.user, follows=True)
     others = answers.exclude(pk=answer_id)
     if request.method == 'GET' and request.headers.get('X-Entry-Section') == 'replies':
         get_object_or_404(question.answers.only('pk'), pk=answer_id)
@@ -247,18 +246,6 @@ def single_answer(request, slug, answer_id):
             return redirect('single_answer', slug=question.slug, answer_id=new_answer.id)
     else:
         form = AnswerForm() if request.user.is_authenticated else None
-
-    user_is_following_question = False
-    user_is_following_focused_answer = False
-    if request.user.is_authenticated:
-        user_is_following_question = QuestionFollow.objects.filter(
-            user=request.user,
-            question=question
-        ).exists()
-
-        user_is_following_focused_answer = AnswerFollow.objects.filter(
-            user=request.user, answer=focused_answer
-        ).exists()
 
     subquestion_rels = QuestionRelationship.objects.filter(
         parent=question
@@ -293,10 +280,10 @@ def single_answer(request, slug, answer_id):
         **card_context,
         'form': form,
         **left_context,
-        'is_on_map': bool(parents_list) or StartingQuestion.objects.filter(question=question).exists(),
-        'user_is_following_question': user_is_following_question,
+        'is_on_map': bool(parents_list) or question.is_start,
+        'user_is_following_question': getattr(question, 'viewer_follows', False),
         **editor_context(request, question),
-        'user_is_following_focused_answer': user_is_following_focused_answer,
+        'user_is_following_focused_answer': getattr(focused_answer, 'viewer_follows', False),
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
         'focused_current_revision': focused_current_revision,
@@ -304,5 +291,6 @@ def single_answer(request, slug, answer_id):
         'focused_pending_contributors': focused_answer.pending_contributors,
         'focused_rejected_contributors': focused_answer.rejected_contributors,
     }
+    request.page_render_start = time.perf_counter()
     with preload_content_links([focused_answer.answer_text]):
         return render_editor(request, 'core/single_answer.html', context)

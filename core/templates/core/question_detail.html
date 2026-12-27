@@ -127,9 +127,9 @@
                 {% endif %}
               
                 {# YENİ: Eğer bu başlık bir anketle ilişkiliyse, anket ikonunu göster #}
-                {% with poll=question.poll_set.first %}
-                {% if poll %}
-                <span class="ms-2 poll-icon-wrapper" data-poll-id="{{ poll.id }}">
+                {% with poll_id=question.first_poll_id %}
+                {% if poll_id %}
+                <span class="ms-2 poll-icon-wrapper" data-poll-id="{{ poll_id }}">
                   <i class="bi bi-pie-chart poll-icon topic-small-icon"></i>
                 </span>
                 {% endif %}
@@ -269,10 +269,10 @@
                   <div class="card-body">
                     {% if answer.answer_text|length > 1000 %}
 	                      <div class="answer-text" id="answer-summary-{{ answer.id }}">
-	                        {{ answer.answer_text|truncate_math_safe:1000|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }} ...
+	                        {{ answer.answer_text|truncate_math_safe:1000|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }} ...
 	                      </div>
                       <div class="answer-text" id="answer-full-{{ answer.id }}" style="display: none;">
-                        {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+                        {{ answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
 
                         {# Kaynakça Bölümü #}
                         {% with bibliography=answer.answer_text|extract_bibliography %}
@@ -304,7 +304,7 @@
                       <a href="#" class="read-more" data-answer-id="{{ answer.id }}">Tümünü Göster</a>
                     {% else %}
                       <div class="answer-text">
-                        {{ answer.answer_text|safe_markdownify:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+                        {{ answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
 
                         {# Kaynakça Bölümü #}
                         {% with bibliography=answer.answer_text|extract_bibliography %}
@@ -962,7 +962,7 @@
           });
       });
   </script>
-  {% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text5"></script>{% endif %}
+  {% if user.is_authenticated %}<script src="{% static 'js/answer_form.js' %}?v={{ STATIC_ASSET_VERSION }}-text6"></script>{% endif %}
   <script src="{% static 'js/vote_save.js' %}?v={{ STATIC_ASSET_VERSION }}"></script>
 
   <!-- Okuma (Read More), Kopyala, Paylaş, Yanıt Silme vb. İşlemleri -->
