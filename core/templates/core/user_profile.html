@@ -117,15 +117,15 @@
         <div class="card-body">
           {% if pinned_entry.answer.answer_text|length > 500 %}
             <div id="answer-summary-{{ pinned_entry.answer.id }}" class="mb-2">
-              {{ pinned_entry.answer.answer_text|truncate_math_safe:500|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}...
+              {{ pinned_entry.answer.profile_preview }}...
             </div>
-            <div id="answer-full-{{ pinned_entry.answer.id }}" class="mb-2" style="display: none;">
-              {{ pinned_entry.answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
-            </div>
-            <a href="#" class="read-more" data-answer-id="{{ pinned_entry.answer.id }}">Tümünü Göster</a>
+            <div id="answer-full-{{ pinned_entry.answer.id }}" class="mb-2" style="display: none;" data-loaded="false"></div>
+            <a href="{% url 'single_answer' pinned_entry.answer.question.slug pinned_entry.answer.id %}" class="read-more"
+               data-answer-id="{{ pinned_entry.answer.id }}" data-content-url="{% url 'expanded_answer_content' pinned_entry.answer.id %}?profile=1"
+               aria-controls="answer-full-{{ pinned_entry.answer.id }}" aria-live="polite" aria-expanded="false">Tümünü Göster</a>
           {% else %}
             <div>
-              {{ pinned_entry.answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+              {{ pinned_entry.answer.profile_preview }}
             </div>
           {% endif %}
         </div>
@@ -1281,9 +1281,11 @@ function debounce(func, delay) {
     });
   }
 
-  // 9. Sabitlenmiş girdi "read-more" işlevi
+  {% include 'core/_entry_expansion.js' %}
+
+  // Saved items already have the full text in the page.
   document.addEventListener('click', function(event) {
-      const link = event.target.closest('.profile-page .read-more');
+      const link = event.target.closest('.profile-page .read-more:not([data-content-url])');
       if (!link) return;
       event.preventDefault();
       var answerId = link.getAttribute('data-answer-id');

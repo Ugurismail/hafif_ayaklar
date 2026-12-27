@@ -30,8 +30,11 @@ from django.db.models.functions import Lower
 from django.http import JsonResponse, HttpResponseForbidden
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
+from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_POST
 
+from ..answer_git import render_answer_content_html
+from ..templatetags.custom_tags import truncate_math_safe
 from ..content_link_preload import preload_content_links
 from ..models import (
     Invitation, InvitationTransfer, UserProfile, Question, Answer,
@@ -181,7 +184,11 @@ def user_profile(request, username):
 
     # Sadece ilgili sekmenin contextini doldur
     if active_tab == 'girdiler':
-        answers_list = Answer.objects.filter(user=profile_user).select_related('question', 'user').order_by('-created_at', '-pk')
+        answers_list = (
+            Answer.objects.filter(user=profile_user).select_related('question')
+            .only('user_id', 'created_at', 'answer_text', 'question__slug', 'question__question_text')
+            .order_by('-created_at', '-pk')
+        )
         query = request.GET.get('entry_q', '').strip()
         context['entry_query'] = query
         if query:
@@ -473,20 +480,36 @@ def user_profile(request, username):
     if active_tab == 'davet_aagac' and is_own_profile:
         context['invitation_tree'] = get_invitation_tree(request.user)
 
-    texts = [answer.answer_text for answer in context['answers'] or ()]
-    if context['pinned_entry']:
-        texts.append(context['pinned_entry'].answer.answer_text)
+    # Only resolve references in visible text. Full entries use the existing
+    # expansion endpoint, including entries in a refreshed search result.
+    entries_only = active_tab == 'girdiler' and request.GET.get('entries_only') == '1'
+    entries = context['answers'] or ()
+    pinned = context['pinned_entry']
+    request.page_render_start = time.perf_counter()
+    previews = [(entry, truncate_math_safe(entry.answer_text, 1000)) for entry in entries]
+    if not entries_only and pinned and pinned.answer:
+        previews.append((pinned.answer, truncate_math_safe(pinned.answer.answer_text, 500)))
+    texts = [text for _, text in previews]
     if context['revision_activity']:
         texts.extend(revision.content for revision in context['revision_activity'])
     if context['saved_items_page']:
         texts.extend(
             item['object'].answer_text for item in context['saved_items_page'] if item['type'] == 'answer'
         )
-    request.page_render_start = time.perf_counter()
     with preload_content_links(texts):
-        if active_tab == 'girdiler' and request.GET.get('entries_only') == '1':
-            return render(request, 'core/_profile_entries.html', context)
-        return render(request, 'core/user_profile.html', context)
+        links_ready = time.perf_counter()
+        for entry, text in previews:
+            entry.profile_preview = mark_safe(render_answer_content_html(text, published=True))
+        cards_ready = time.perf_counter()
+        template = 'core/_profile_entries.html' if entries_only else 'core/user_profile.html'
+        response = render(request, template, context)
+    if active_tab == 'girdiler':
+        response['Server-Timing'] = (
+            f'profile-links;dur={(links_ready - request.page_render_start) * 1000:.1f}, '
+            f'profile-cards;dur={(cards_ready - links_ready) * 1000:.1f}, '
+            f'profile-template;dur={(time.perf_counter() - cards_ready) * 1000:.1f}'
+        )
+    return response
 
 
 @login_required

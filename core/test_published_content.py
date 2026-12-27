@@ -33,6 +33,18 @@ class PublishedContentTests(TestCase):
                 self.assertEqual(tags.published_markdown(text), expected)
                 self.assertEqual(tags.published_markdown(text), expected)
 
+    def test_plain_paragraphs_keep_markdown_line_breaks_and_links(self):
+        for text in ('Merhaba. Bugün nasıl?\nBir de bu var.\n\nYeni paragraf...',
+                     'Örnek: Bir (iki) üç. “Sabah” dedim.', 'Yazı.\n\n\nYeni satır',
+                     'Bak: site.org', 'Örnek.\n1. Liste', 'Bir\n---', 'Bir  \nİki',
+                     'İkinci satır\n    kod', 'Bir\n== Başlık', 'Metin <i>italik</i>',
+                     'Metin...site.net', 'Metin\n', 'Bir **kod** ve #etiket', 'Bir & iki'):
+            with self.subTest(text=text):
+                self.assertEqual(tags.published_markdown(text), tags.safe_markdownify(text))
+        with patch.object(tags, '_prepare_markdown') as slow:
+            tags.published_markdown('Bir gün. Bir daha.\n\nGeri döndü.')
+            slow.assert_not_called()
+
     def test_cache_reuses_body_but_never_freezes_references(self):
         source = f'**Bakınız** #{self.answer.pk}'
         href = reverse('entry_permalink', args=[self.answer.pk])

@@ -65,6 +65,12 @@ def expanded_answer_content(request, answer_id):
         Answer.objects.only('answer_text', 'updated_at'),
         id=answer_id,
     )
+    if request.GET.get('profile') == '1':
+        # Profile previews resolve linked entries and references on each read.
+        # Only cache the sanitized Markdown stage, never those live lookups.
+        with preload_content_links([answer.answer_text]):
+            return JsonResponse({'html': render_answer_content_html(answer.answer_text, published=True)})
+
     updated_token = answer.updated_at.strftime('%Y%m%d%H%M%S%f')
     cache_key = (
         f'expanded-answer-html:{EXPANDED_ANSWER_CACHE_VERSION}:'

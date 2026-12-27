@@ -69,6 +69,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (!cards) throw Error();
                     document.querySelector('#girdiler .entries-heading small').textContent = cards.dataset.total;
                     results.replaceChildren(template.content);
+                    window.hafifAyaklarRenderMath?.(results);
                     history.replaceState(history.state, '', url);
                 } catch {
                     if (!request.signal.aborted) error.hidden = false;

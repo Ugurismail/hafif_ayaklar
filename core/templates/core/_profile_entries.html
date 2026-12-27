@@ -10,7 +10,7 @@
             </a>
             <span class="text-muted ms-2 small answer-date">({{ answer.created_at|date:"d M Y H:i" }})</span>
           </div>
-          {% if answer.user == request.user %}
+          {% if answer.user_id == request.user.pk %}
             {% include 'core/_entry_book_action.html' with entry=answer %}
             <button type="button" class="btn btn-sm btn-outline-theme-secondary delete-answer-btn"
                     data-answer-id="{{ answer.id }}">
@@ -21,14 +21,14 @@
         <div class="mt-2 answer-text">
           {% if answer.answer_text|length > 1000 %}
             <div id="answer-summary-profile-{{ answer.id }}">
-              {{ answer.answer_text|truncate_math_safe:1000|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }} ...
+              {{ answer.profile_preview }} ...
             </div>
-            <div id="answer-full-profile-{{ answer.id }}" style="display: none;">
-              {{ answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
-            </div>
-            <a href="#" class="read-more" data-answer-id="profile-{{ answer.id }}">Tümünü Göster</a>
+            <div id="answer-full-profile-{{ answer.id }}" style="display: none;" data-loaded="false"></div>
+            <a href="{% url 'single_answer' answer.question.slug answer.id %}" class="read-more"
+               data-answer-id="profile-{{ answer.id }}" data-content-url="{% url 'expanded_answer_content' answer.id %}?profile=1"
+               aria-controls="answer-full-profile-{{ answer.id }}" aria-live="polite" aria-expanded="false">Tümünü Göster</a>
           {% else %}
-            {{ answer.answer_text|published_markdown:"default"|spoiler_link|bkz_link|tanim_link|reference_link|ref_link|mention_link|collapsible_images }}
+            {{ answer.profile_preview }}
           {% endif %}
         </div>
       </div>

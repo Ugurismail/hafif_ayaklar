@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from .content_link_preload import preload_content_links
-from .models import Answer, Question, QuestionRelationship, Reference, SavedItem, StartingQuestion
+from .models import Answer, PinnedEntry, Question, QuestionRelationship, Reference, SavedItem, StartingQuestion
 from .templatetags.custom_tags import extract_bibliography, ref_link, reference_link, tanim_link
 from .views.site_views import _attach_homepage_answer_content
 
@@ -103,3 +103,62 @@ class ContentPagePerformanceTests(TestCase):
         self.assertEqual(len(last.context['saved_items_page']), 3)
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(self.profile, {'tab': 'kaydedilenler'}).status_code, 403)
+
+    def test_profile_renders_only_visible_previews_including_pin(self):
+        from .answer_git import render_answer_content_html
+        from .templatetags.custom_tags import truncate_math_safe
+
+        text = '**İlk satır** ' + ('içerik ' * 220) + 'SON-BÖLÜM ' + self.marker
+        self.entry.answer_text = text
+        self.entry.save()
+        PinnedEntry.objects.create(user=self.user, answer=self.entry)
+        with patch('core.views.user_views.render_answer_content_html', wraps=render_answer_content_html) as render, \
+                CaptureQueriesContext(connection) as queries:
+            response = self.client.get(self.profile)
+        self.assertEqual([call.args[0] for call in render.call_args_list],
+                         [truncate_math_safe(text, 1000), truncate_math_safe(text, 500)])
+        ref_table = connection.ops.quote_name(Reference._meta.db_table)
+        self.assertFalse(any(f'FROM {ref_table} ' in query['sql'] for query in queries))
+        self.assertContains(response, '<strong>İlk satır</strong>', count=2)
+        self.assertNotContains(response, 'SON-BÖLÜM')
+        for name in ('profile-links', 'profile-cards', 'profile-template'):
+            self.assertIn(name + ';dur=', response['Server-Timing'])
+        url = reverse('expanded_answer_content', args=[self.entry.pk]) + '?profile=1'
+        self.assertContains(response, f'data-content-url="{url}"', count=2)
+        full = self.client.get(url).json()['html']
+        self.assertIn('SON-BÖLÜM', full)
+        self.assertIn('Deneme kitabı', full)
+        self.ref.metin_ismi = 'Yeni baskı'
+        self.ref.save()
+        self.assertIn('Yeni baskı', self.client.get(url).json()['html'])
+        self.entry.delete()
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_profile_search_matches_the_tail_but_does_not_render_it_or_the_pin(self):
+        from .answer_git import render_answer_content_html
+        PinnedEntry.objects.create(user=self.user, answer=self.entry)
+        long_entry = Answer.objects.create(user=self.user, question=self.topic,
+                                           answer_text=('giriş ' * 225) + 'tail-match')
+        self.client.logout()
+        with patch('core.views.user_views.render_answer_content_html', wraps=render_answer_content_html) as render:
+            response = self.client.get(self.profile, {'entry_q': 'tail-match', 'entries_only': '1'})
+        self.assertEqual(render.call_count, 1)
+        self.assertContains(response, reverse('single_answer', args=[self.topic.slug, long_entry.pk]))
+        self.assertNotContains(response, 'tail-match')
+        self.assertNotContains(response, 'delete-answer-btn')
+        self.assertNotContains(response, 'Deneme kitabı')
+
+    def test_short_profile_entries_match_previous_filters(self):
+        from django.template import Context, Template
+        sample = '**Evet** — (bkz:öne) @page-reader (ref:Test topic) $x$ -g- yazı -g-'
+        self.entry.answer_text = sample
+        self.entry.save()
+        previous = Template(
+            '{% load custom_tags %}{{ text|published_markdown:"default"|spoiler_link|bkz_link|'
+            'tanim_link|reference_link|ref_link|mention_link|collapsible_images }}'
+        )
+        with preload_content_links([sample]):
+            expected = previous.render(Context({'text': sample}))
+        response = self.client.get(self.profile)
+        self.assertContains(response, expected)
+        self.assertNotContains(response, 'data-content-url=')

@@ -454,9 +454,23 @@ def safe_markdownify(text, arg='default'):
     return _finish_markdown(*_prepare_markdown(text, arg)) if text else ""
 
 
-# A single plain sentence without markup, URLs, lists or HTML. Escape even
-# this narrow subset. Everything else still goes through Markdown and Bleach.
-_PLAIN_SENTENCE = re.compile(r'[A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü0-9 ,!?…]*(?:\.{1,3})?')
+# Plain prose only. Each line must start with a letter, ruling out lists,
+# indentation, horizontal rules and headings. Dots inside URLs must go
+# through the regular Markdown/linkifier pipeline.
+_PLAIN_LINE = re.compile(r'[A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü0-9 ,;:!?…“”‘’().]*')
+
+
+def _plain_prose(text):
+    if re.search(r'\.(?![. \n]|$)', text) or '\n\n\n' in text:
+        return None
+    paragraphs = text.split('\n\n')
+    for paragraph in paragraphs:
+        for line in paragraph.split('\n'):
+            if line.endswith(' ') or not _PLAIN_LINE.fullmatch(line):
+                return None
+    return mark_safe('\n'.join(
+        '<p>' + str(escape(p)).replace('\n', '<br>\n') + '</p>' for p in paragraphs
+    ))
 
 
 @register.filter
@@ -465,8 +479,10 @@ def published_markdown(text, arg='default'):
     # draft text, viewer controls or the availability of linked entries.
     if not text or len(text) > 64000 or re.search(DIAGRAM_MARKER_PATTERN, text):
         return safe_markdownify(text, arg)
-    if arg == 'default' and text[-1] != ' ' and _PLAIN_SENTENCE.fullmatch(text):
-        return mark_safe('<p>' + str(escape(text)) + '</p>')
+    if arg == 'default' and (len(text) <= 1000 or '\n' not in text):
+        plain = _plain_prose(text)
+        if plain is not None:
+            return plain
     key = 'entry:v1:' + blake2s((arg + '\0' + text).encode()).hexdigest()
     cache = caches['published_text']
     prepared = cache.get(key)
