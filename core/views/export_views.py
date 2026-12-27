@@ -7,8 +7,6 @@ from io import BytesIO
 
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.contrib.contenttypes.models import ContentType
-from django.db.models import Count
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
@@ -18,7 +16,9 @@ from django.views.decorators.cache import cache_control
 
 from ..answer_git import attach_answer_revision_metadata
 from ..content_targets import positive_object_id
-from ..models import Answer, Question, QuestionRelationship, Reference, SavedItem, Vote
+from ..models import Answer, Question, QuestionRelationship, Reference
+from ..services import VoteSaveService, with_answer_flags
+from ..content_link_preload import preload_content_links
 from .answer_views import get_all_descendant_question_ids
 
 
@@ -268,7 +268,7 @@ def download_entries_xlsx(request, username):
     ws.title = 'Entries'
 
     if custom_order:
-        ws.cell(row=1, column=1, value='Soru')
+        ws.cell(row=1, column=1, value='Başlık')
         ws.cell(row=1, column=2, value='Tarih')
         ws.cell(row=1, column=3, value='Entry')
         for i, ans in enumerate(user_answers, start=2):
@@ -467,10 +467,7 @@ def filter_answers(request, slug):
         answers = answers.filter(user=request.user)
 
     if followed == 'on':
-        user_profile = request.user.userprofile
-        followed_profiles = user_profile.following.all()
-        followed_users = [p.user for p in followed_profiles]
-        answers = answers.filter(user__in=followed_users)
+        answers = answers.filter(user_id__in=request.user.userprofile.following.values('user_id'))
 
     if username:
         answers = answers.filter(user__username__icontains=username)
@@ -478,41 +475,18 @@ def filter_answers(request, slug):
     if keyword:
         answers = answers.filter(answer_text__icontains=keyword)
 
-    content_type_answer = ContentType.objects.get_for_model(Answer)
-    answer_ids = answers.values_list('id', flat=True)
-
-    saved_items = SavedItem.objects.filter(content_type=content_type_answer, object_id__in=answer_ids).values('object_id').annotate(count=Count('id'))
-    answer_save_dict = {item['object_id']: item['count'] for item in saved_items}
-
-    saved_answer_ids = SavedItem.objects.filter(
-        user=request.user,
-        content_type=content_type_answer,
-        object_id__in=answer_ids
-    ).values_list('object_id', flat=True)
-
-    user_votes = Vote.objects.filter(
-        user=request.user,
-        content_type=content_type_answer,
-        object_id__in=answer_ids
-    ).values('object_id', 'value')
-    user_vote_dict = {v['object_id']: v['value'] for v in user_votes}
-
-    answers = list(answers.select_related('user', 'question'))
+    answers = list(with_answer_flags(answers.select_related('user', 'question'), request.user))
     attach_answer_revision_metadata(answers, current_user=request.user)
-    for ans in answers:
-        ans.user_vote_value = user_vote_dict.get(ans.id, 0)
-        ans.upvotes = Vote.objects.filter(object_id=ans.id, value=1).count()
-        ans.downvotes = Vote.objects.filter(object_id=ans.id, value=-1).count()
-
-    html_content = render_to_string(
-        'core/_answers_list.html',
-        {
-            'answers': answers,
-            'question': question,
-            'answer_save_dict': answer_save_dict,
-            'saved_answer_ids': saved_answer_ids,
-            'search_keyword': keyword,
-        },
-        request=request,
-    )
-    return HttpResponse(html_content)
+    saved_answer_ids, answer_save_dict = VoteSaveService.get_save_info(answers, request.user, Answer)
+    with preload_content_links(answer.answer_text for answer in answers):
+        return HttpResponse(render_to_string(
+            'core/_answers_list.html',
+            {
+                'answers': answers,
+                'question': question,
+                'answer_save_dict': answer_save_dict,
+                'saved_answer_ids': saved_answer_ids,
+                'search_keyword': keyword,
+            },
+            request=request,
+        ))

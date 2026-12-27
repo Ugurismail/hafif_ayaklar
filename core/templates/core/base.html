@@ -13,7 +13,7 @@
     <!-- SEO Meta Tags -->
     <title>{% block title %}Hafif Ayaklar{% endblock %}</title>
     <meta name="description" content="{% block meta_description %}Hafif Ayaklar - Bir araya gelmiş kişisel not defterleri{% endblock %}">
-    <meta name="keywords" content="{% block meta_keywords %}soru, cevap, topluluk, forum{% endblock %}">
+    <meta name="keywords" content="{% block meta_keywords %}başlık, cevap, topluluk, forum{% endblock %}">
     <link rel="canonical" href="{% block canonical_url %}{{ request.build_absolute_uri }}{% endblock %}">
 
     <!-- Open Graph / Facebook -->
@@ -51,8 +51,8 @@
     <meta name="perplexity-index" content="allow">
     <meta name="bard-index" content="allow">
     <meta name="bing-chat-index" content="allow">
-    <meta name="article:section" content="{% block article_section %}Soru & Cevap{% endblock %}">
-    <meta name="article:tag" content="{% block article_tags %}soru, cevap, topluluk, forum{% endblock %}">
+    <meta name="article:section" content="{% block article_section %}Başlık & Cevap{% endblock %}">
+    <meta name="article:tag" content="{% block article_tags %}başlık, cevap, topluluk, forum{% endblock %}">
 
     {% block ai_structured_data %}{% endblock %}
     <!-- Bootstrap CSS -->
@@ -65,7 +65,7 @@
     <link rel="stylesheet" href="{% static 'css/styles.css' %}?v={{ STATIC_ASSET_VERSION }}-content9">
     {% if left_page_param %}<link rel="stylesheet" href="{% static 'css/left_navigation.css' %}?v={{ STATIC_ASSET_VERSION }}-day6">{% endif %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'css/site_details.css' %}?v={{ STATIC_ASSET_VERSION }}-2">
+    <link rel="stylesheet" href="{% static 'css/site_details.css' %}?v={{ STATIC_ASSET_VERSION }}-topics1">
     <script defer src="{% static 'js/site_details.js' %}?v={{ STATIC_ASSET_VERSION }}-3"></script>
     {% block extra_css %}{% endblock extra_css %}
     {% if user.is_authenticated %}

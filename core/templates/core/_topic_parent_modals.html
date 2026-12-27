@@ -1,0 +1,132 @@
+{% if parents_list|length > 1 %}
+<div class="modal fade" id="parentQuestionsModal" tabindex="-1"
+    aria-labelledby="parentQuestionsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="parentQuestionsModalLabel">Üst başlıklar</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="Kapat"></button>
+            </div>
+            <div class="modal-footer topic-confirm" hidden>
+                <p class="w-100" role="status"></p>
+                <button type="button" class="btn" data-cancel>Vazgeç</button>
+                <button type="button" class="btn btn-theme-primary" data-confirm>Bağlantıyı kaldır</button>
+            </div>
+            <div class="modal-body">
+                <ul class="list-group parent-questions-list">
+                    {% for parent_item in parents_list %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <a href="{% url 'question_detail' parent_item.question.slug %}">
+                                    {{ parent_item.question.question_text }}
+                                </a>
+                                <br>
+                                <small class="">
+                                    <a href="{% url 'user_profile' parent_item.question.user.username %}">
+                                        {{ parent_item.question.user.username }}
+                                    </a>
+                                </small>
+                                {% if parent_item.added_by_users|length > 1 %}
+                                <br>
+                                <small class="text-muted">
+                                    Ekleyenler:
+                                    {% for user in parent_item.added_by_users|slice:":3" %}
+                                        <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a>{% if not forloop.last %}, {% endif %}
+                                    {% endfor %}
+                                    {% if parent_item.added_by_users|length > 3 %}
+                                        <span title="{% for user in parent_item.added_by_users|slice:'3:' %}{{ user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}">
+                                            +{{ parent_item.added_by_users|length|add:"-3" }} kişi daha
+                                        </span>
+                                    {% endif %}
+                                </small>
+                                {% endif %}
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a href="{% url 'question_map' %}?question_id={{ parent_item.question.id }}" title="Haritada Gör">
+                                    <i class="bi bi-geo-alt"></i>
+                                </a>
+                                {% if request.user in parent_item.added_by_users %}
+                                <a href="#" class="text-theme-danger unlink-parent"
+                                   data-unlink-url="{% url 'unlink_from_parent' question.slug parent_item.question.id %}"
+                                   data-parent-title="{{ parent_item.question.question_text }}"
+                                   aria-label="Bağlantıyı kaldır" title="Bağlantıyı kaldır">
+                                    <i class="bi bi-scissors"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% if can_unlink_parent %}
+<!-- Unlink from Parents Modal (başlıktaki unlink ikonundan açılır) -->
+<div class="modal fade" id="unlinkParentsModal" tabindex="-1"
+     aria-labelledby="unlinkParentsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="unlinkParentsModalLabel">Üst başlıktan ayır</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"
+                        aria-label="Kapat"></button>
+            </div>
+            <div class="modal-footer topic-confirm" hidden>
+                <p class="w-100" role="status"></p>
+                <button type="button" class="btn" data-cancel>Vazgeç</button>
+                <button type="button" class="btn btn-theme-primary" data-confirm>Bağlantıyı kaldır</button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-3">Ayırmak istediğin üst başlığı seç. Başlıklar silinmez.</p>
+                <ul class="list-group unlink-parents-list">
+                    {% for parent_item in parents_list %}
+                        {% if request.user in parent_item.added_by_users %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <a href="{% url 'question_detail' parent_item.question.slug %}">
+                                    {{ parent_item.question.question_text }}
+                                </a>
+                                <br>
+                                <small class="text-muted">
+                                    <a href="{% url 'user_profile' parent_item.question.user.username %}">
+                                        {{ parent_item.question.user.username }}
+                                    </a>
+                                </small>
+                                {% if parent_item.added_by_users|length > 1 %}
+                                <br>
+                                <small class="text-muted">
+                                    Diğer ekleyenler:
+                                    {% for user in parent_item.added_by_users|slice:":3" %}
+                                        {% if user != request.user %}
+                                            <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a>{% if not forloop.last %}, {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                    {% if parent_item.added_by_users|length > 3 %}
+                                        <span title="{% for user in parent_item.added_by_users|slice:'3:' %}{% if user != request.user %}{{ user.username }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}">
+                                            +{{ parent_item.added_by_users|length|add:"-3" }} kişi daha
+                                        </span>
+                                    {% endif %}
+                                </small>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-sm btn-outline-theme-secondary unlink-parent"
+                                        data-unlink-url="{% url 'unlink_from_parent' question.slug parent_item.question.id %}"
+                                        data-parent-title="{{ parent_item.question.question_text }}"
+                                        aria-label="Bağlantıyı kaldır" title="Bağlantıyı kaldır">
+                                    Kaldır
+                                </button>
+                            </div>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endif %}

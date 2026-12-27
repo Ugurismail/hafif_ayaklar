@@ -390,7 +390,7 @@ class AnswerAdmin(admin.ModelAdmin):
 
     def question_text(self, obj):
         return obj.question.question_text
-    question_text.short_description = 'Soru Metni'
+    question_text.short_description = 'Başlık metni'
 
 @admin.register(Poll)
 class PollAdmin(admin.ModelAdmin):

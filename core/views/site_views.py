@@ -209,7 +209,7 @@ STATISTICS_TABS = {
     'general': 'Genel',
     'visitor-trend': 'Ziyaretçiler',
     'users': 'Kullanıcılar',
-    'questions-answers': 'Sorular & Yanıtlar',
+    'questions-answers': 'Başlıklar & Yanıtlar',
     'likes-saves': 'Beğeniler & Kaydetmeler',
     'references': 'Kaynaklar',
 }

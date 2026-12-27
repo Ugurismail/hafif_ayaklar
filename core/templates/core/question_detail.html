@@ -7,7 +7,7 @@
 
   {% block meta_description %}{{ question.question_text }}{% if answers_page %} - En beğenilen yanıt: {{ answers_page.0.answer_text|striptags|truncatewords:25 }} ({{ answers_page|length }} topluluk yanıtı){% endif %} | Hafif Ayaklar{% endblock %}
 
-  {% block meta_keywords %}{{ question.question_text }}, soru, cevap, tartışma{% endblock %}
+  {% block meta_keywords %}{{ question.question_text }}, başlık, cevap, tartışma{% endblock %}
 
   {% block canonical_url %}{{ request.scheme }}://{{ request.get_host }}/{{ question.slug }}/{% endblock %}
 
@@ -21,7 +21,7 @@
   {% block twitter_url %}{{ request.scheme }}://{{ request.get_host }}/{{ question.slug }}/{% endblock %}
 
   {% block article_section %}{{ question.question_text }}{% endblock %}
-  {% block article_tags %}{{ question.question_text }}, soru, cevap{% if answers_page %}, {{ answers_page|length }} yanıt{% endif %}{% endblock %}
+  {% block article_tags %}{{ question.question_text }}, başlık, cevap{% if answers_page %}, {{ answers_page|length }} yanıt{% endif %}{% endblock %}
 
   {% block ai_structured_data %}
   <!-- JSON-LD Structured Data for SEO -->
@@ -80,7 +80,7 @@
 	          <!-- SOL SÜTUN: TÜM SORULAR -->
 	          <div class="col-5 col-md-2 col-lg-2 order-1 d-flex flex-column sol-scroll mobile-panel mobile-panel-left" style="border-right: 1px solid #ccc; height: 100%; min-height: 0;">
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2">
-	              <strong>Sorular/başlıklar</strong>
+	              <strong>Başlıklar</strong>
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-close aria-label="Kapat">
 	                <i class="bi bi-x"></i>
 	              </button>
@@ -102,16 +102,16 @@
 	            <!-- Mobile controls: open side panels -->
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2 mobile-page-toolbar">
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-open="left">
-	                <i class="bi bi-list"></i> Sorular/başlıklar
+	                <i class="bi bi-list"></i> Başlıklar
 	              </button>
 	              <div class="d-flex gap-2">
 	                <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-open="right">
-	                  <i class="bi bi-layout-sidebar-inset"></i> Alt Sorular/başlıklar
+	                  <i class="bi bi-layout-sidebar-inset"></i> Alt Başlıklar
 	                </button>
 	              </div>
 	            </div>
 	          
-	            <!-- Soru Başlık + Harita Linki + FİLTRE BUTONU -->
+	            <!-- Başlık, harita ve filtre -->
 	            <div class="d-flex justify-content-between align-items-center mb-2">
               
               <h1 class="h1 mb-0">
@@ -137,121 +137,13 @@
               </h1>
               
               
-              <!-- Filtre / Huni Butonu (Bootstrap Dropdown) -->
-              <div class="dropdown">
-                <button class="btn btn-sm dropdown-toggle"
-                        type="button"
-                        id="filterDropdownBtn"
-                        data-bs-toggle="dropdown"
-                        aria-expanded="false">
-                  <i class="bi bi-funnel"></i> 
-                </button>
-          
-                <div class="dropdown-menu dropdown-menu-end p-3" aria-labelledby="filterDropdownBtn"
-                    style="min-width: 280px;">
-                  <!-- Filtre Formu -->
-                  <form id="filterForm" autocomplete="off">
-                    
-                    <!-- Kendi Yanıtlarım & Takip Ettiklerim -->
-                    <div class="mb-2 form-check">
-                      <input class="form-check-input" type="checkbox"
-                            name="my_answers" value="on" id="myAnswersCheck"
-                            {% if my_answers == 'on' %}checked{% endif %}>
-                      <label class="form-check-label" for="myAnswersCheck">
-                        Benim Yanıtlarım
-                      </label>
-                    </div>
-                    <div class="mb-2 form-check">
-                      <input class="form-check-input" type="checkbox"
-                            name="followed" value="on" id="followedCheck"
-                            {% if followed == 'on' %}checked{% endif %}>
-                      <label class="form-check-label" for="followedCheck">
-                        Takip Ettiklerim
-                      </label>
-                    </div>
-          
-                    <!-- Kullanıcı Adı -->
-                    <div class="mb-2">
-                      <input type="text"
-                            class="form-control form-control-sm"
-                            name="username"
-                            placeholder="Kullanıcı Adı"
-                            value="{{ filter_username|default_if_none:'' }}">
-                    </div>
-          
-                    <!-- Anahtar Kelime -->
-                    <div class="mb-2">
-                      <input type="text"
-                            class="form-control form-control-sm"
-                            name="keyword"
-                            placeholder="Kelime Ara"
-                            value="{{ filter_keyword|default_if_none:'' }}">
-                    </div>
-                    
-                    <!-- Filtrele Butonu (isteğe göre gizleyebilirsiniz, 
-                        eğer tamamen canlı arama yapmak istiyorsanız. ) -->
-                    <button type="submit" class="btn btn-sm btn-theme-primary w-100">
-                      Uygula
-                    </button>
-                  </form>
-                </div>
-              </div>
-              <!-- /Filtre Dropdown -->
+              {% include 'core/_topic_filter.html' %}
             </div>
-            <!-- /Soru Başlık Satırı -->
+            <!-- /Başlık satırı -->
           
-            <!-- Soruya Oy ve Kaydet -->
+            <!-- Başlık işlemleri -->
             <div class="action d-flex justify-content-between align-items-center mb-3">
-              <div>
-                {% if user.is_authenticated %}
-                <!-- Takip Et -->
-                <a href="#"
-                   class="follow-question-btn ms-2"
-                   data-question-id="{{ question.id }}"
-                   title="{% if user_is_following_question %}Takibi Bırak{% else %}Takip Et{% endif %}">
-                  <i class="bi {% if user_is_following_question %}bi-bell-fill text-primary{% else %}bi-bell{% endif %}"></i>
-                </a>
-
-                <!-- Mevcut Başlığı Bağla -->
-                <a href="#"
-                   class="ms-2"
-                   data-bs-toggle="modal"
-                   data-bs-target="#linkExistingQuestionModal"
-                   title="Alt soru/başlık ekle veya bağla">
-                  <i class="bi bi-link-45deg"></i>
-                </a>
-
-                <!-- Üst Sorulardan Bağlantıyı Kaldır (makas ikonu) -->
-                {% if parents_list %}
-                <a href="#"
-                   class="ms-1"
-                   data-bs-toggle="modal"
-                   data-bs-target="#unlinkParentsModal"
-                   title="Üst Sorulardan/başlıklardan Bağlantıyı Kaldır"
-                   style="font-size: 0.85em;">
-                  <i class="bi bi-scissors"></i>
-                </a>
-                {% endif %}
-
-                {% if user.is_superuser %}
-                <!-- Admin: Başlık Taşı/Birleştir -->
-                <a href="#"
-                   class="ms-2 text-theme-danger"
-                   data-bs-toggle="modal"
-                   data-bs-target="#adminMergeQuestionModal"
-                   title="Soruyu/başlığı Taşı/Birleştir (Admin)">
-                  <i class="bi bi-arrow-right-circle"></i>
-                </a>
-                {% endif %}
-                {% if request.user.is_authenticated and request.user != question.user %}
-                <a href="{% url 'report_content' %}?content_type=question&object_id={{ question.id }}&next={{ request.get_full_path|urlencode }}"
-                   class="ms-2"
-                   title="İçeriği Raporla">
-                  <i class="bi bi-flag"></i>
-                </a>
-                {% endif %}
-                {% endif %}
-              </div>
+              {% include 'core/_topic_actions.html' %}
               <div class="text-end">
                 <small class="">
                   <a href="{% if user.is_authenticated %}{% url 'user_profile' question.user.username %}{% else %}{% url 'public_author' question.user_id %}{% endif %}">
@@ -263,6 +155,7 @@
             </div>
           
             <!-- YANITLAR LİSTESİ (Kapsayıcı) -->
+            <div id="topic-filter-error" role="status"></div>
             <div id="answersContainer">
               {% for answer in answers_page %}
                 <div class="card mb-3 mt-2 answer random-item-card" id="answer-{{ answer.id }}">
@@ -456,7 +349,7 @@
             <!-- /YANITLAR LİSTESİ -->
           
             <!-- Sayfalama -->
-            {% include 'core/pagination.html' with page_obj=answers_page page_param='a_page' %}
+            <div id="topicPagination">{% include 'core/pagination.html' with page_obj=answers_page page_param='a_page' %}</div>
           
             <!-- YANIT EKLEME FORMU -->
             {% if user.is_authenticated %}
@@ -487,8 +380,8 @@
                     </button>
                     <!-- (bkz:soru) -->
                     <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-reference-btn me-2"
-                            title="Bir diğer Soru/başlığa referans ver">
-                      (bkz:soru)
+                            title="Bir diğer başlığa referans ver">
+                      (bkz:başlık)
                     </button>
                     <!-- (ref:...) -->
                     <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-ref-link-btn me-2"
@@ -544,173 +437,17 @@
           <!-- SAĞ SÜTUN: ALT SORULAR -->
 	          <div class="col-2 col-md-2 col-lg-2 order-3 d-flex flex-column mobile-panel mobile-panel-right" style="border-left: 1px solid #ccc; height: 100%; min-height: 0;">
 	            <div class="d-lg-none d-flex justify-content-between align-items-center mb-2">
-	              <strong>Alt Sorular/başlıklar</strong>
+	              <strong>Alt Başlıklar</strong>
 	              <button type="button" class="btn btn-sm btn-outline-theme-secondary" data-mobile-panel-close aria-label="Kapat">
 	                <i class="bi bi-x"></i>
 	              </button>
 	            </div>
 	            <div style="flex:1 1 0; overflow-y:auto; min-height:0;">
-	                  <div class="row g-2">  <!-- Satır ekledik, boşluk için g-2 kullanıldı -->
-                      {% if parents_list|length == 1 %}
-                          {% with parent_item=parents_list.0 %}
-                              <div class="col-6 d-grid">
-                                  <a href="{% url 'question_detail' parent_item.question.slug %}" class="btn btn-outline-theme-secondary btn-sm">
-                                      <i class="bi bi-chevron-double-up" title="Üst Soruya/başlığa Git"> Üst Soruya/başlığa Git</i>
-                                  </a>
-                              </div>
-                          {% endwith %}
-                      {% elif parents_list|length > 1 %}
-                          <div class="col-6 d-grid">
-                              <button type="button" class="btn btn-outline-theme-secondary btn-sm"
-                                      data-bs-toggle="modal" data-bs-target="#parentQuestionsModal">
-                                  <i class="bi bi-chevron-double-up" title="Üst Soruya/başlığa Git"> Üst Soruya/başlığa Git</i>
-                              </button>
-                          </div>
+	                  <div>
+                      {% include 'core/_topic_navigation.html' %}
+                </div>
 
-                          <div class="modal fade" id="parentQuestionsModal" tabindex="-1"
-                              aria-labelledby="parentQuestionsModalLabel" aria-hidden="true">
-                              <div class="modal-dialog">
-                                  <div class="modal-content">
-                                      <div class="modal-header">
-                                          <h5 class="modal-title">Üst Sorular/başlıklar</h5>
-                                          <button type="button" class="btn-close" data-bs-dismiss="modal"
-                                                  aria-label="Kapat"></button>
-                                      </div>
-                                      <div class="modal-body">
-                                          <ul class="list-group parent-questions-list">
-                                              {% for parent_item in parents_list %}
-                                                  <li class="list-group-item d-flex justify-content-between align-items-center">
-                                                      <div>
-                                                          <a href="{% url 'question_detail' parent_item.question.slug %}">
-                                                              {{ parent_item.question.question_text }}
-                                                          </a>
-                                                          <br>
-                                                          <small class="">
-                                                              <a href="{% url 'user_profile' parent_item.question.user.username %}">
-                                                                  {{ parent_item.question.user.username }}
-                                                              </a>
-                                                          </small>
-                                                          {% if parent_item.added_by_users|length > 1 %}
-                                                          <br>
-                                                          <small class="text-muted">
-                                                              Ekleyenler:
-                                                              {% for user in parent_item.added_by_users|slice:":3" %}
-                                                                  <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a>{% if not forloop.last %}, {% endif %}
-                                                              {% endfor %}
-                                                              {% if parent_item.added_by_users|length > 3 %}
-                                                                  <span title="{% for user in parent_item.added_by_users|slice:'3:' %}{{ user.username }}{% if not forloop.last %}, {% endif %}{% endfor %}">
-                                                                      +{{ parent_item.added_by_users|length|add:"-3" }} kişi daha
-                                                                  </span>
-                                                              {% endif %}
-                                                          </small>
-                                                          {% endif %}
-                                                      </div>
-                                                      <div class="d-flex gap-2">
-                                                          <a href="{% url 'question_map' %}?question_id={{ parent_item.question.id }}" title="Haritada Gör">
-                                                              <i class="bi bi-geo-alt"></i>
-                                                          </a>
-                                                          {% if request.user in parent_item.added_by_users %}
-                                                          <a href="#" class="text-theme-danger unlink-parent"
-                                                             data-parent-id="{{ parent_item.question.id }}"
-                                                             data-parent-title="{{ parent_item.question.question_text }}"
-                                                             title="Bağlantıyı Kaldır">
-                                                              <i class="bi bi-link-45deg"></i>
-                                                          </a>
-                                                          {% endif %}
-                                                      </div>
-                                                  </li>
-                                              {% endfor %}
-                                          </ul>
-                                      </div>
-                                  </div>
-                              </div>
-                          </div>
-                      {% endif %}
-
-                      <!-- Unlink from Parents Modal (başlıktaki unlink ikonundan açılır) -->
-                      <div class="modal fade" id="unlinkParentsModal" tabindex="-1"
-                           aria-labelledby="unlinkParentsModalLabel" aria-hidden="true">
-                          <div class="modal-dialog">
-                              <div class="modal-content">
-                                  <div class="modal-header">
-                                      <h5 class="modal-title">Üst Sorulardan/başlıklardan Bağlantıyı Kaldır</h5>
-                                      <button type="button" class="btn-close" data-bs-dismiss="modal"
-                                              aria-label="Kapat"></button>
-                                  </div>
-                                  <div class="modal-body">
-                                      <p class="text-muted mb-3">Bu soruyu/başlığı bağlı olduğu üst sorulardan/başlıklardan ayırabilirsiniz:</p>
-                                      <ul class="list-group unlink-parents-list">
-                                          {% for parent_item in parents_list %}
-                                              {% if request.user in parent_item.added_by_users %}
-                                              <li class="list-group-item d-flex justify-content-between align-items-center">
-                                                  <div>
-                                                      <a href="{% url 'question_detail' parent_item.question.slug %}">
-                                                          {{ parent_item.question.question_text }}
-                                                      </a>
-                                                      <br>
-                                                      <small class="text-muted">
-                                                          <a href="{% url 'user_profile' parent_item.question.user.username %}">
-                                                              {{ parent_item.question.user.username }}
-                                                          </a>
-                                                      </small>
-                                                      {% if parent_item.added_by_users|length > 1 %}
-                                                      <br>
-                                                      <small class="text-muted">
-                                                          Diğer ekleyenler:
-                                                          {% for user in parent_item.added_by_users|slice:":3" %}
-                                                              {% if user != request.user %}
-                                                                  <a href="{% url 'user_profile' user.username %}">{{ user.username }}</a>{% if not forloop.last %}, {% endif %}
-                                                              {% endif %}
-                                                          {% endfor %}
-                                                          {% if parent_item.added_by_users|length > 3 %}
-                                                              <span title="{% for user in parent_item.added_by_users|slice:'3:' %}{% if user != request.user %}{{ user.username }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}">
-                                                                  +{{ parent_item.added_by_users|length|add:"-3" }} kişi daha
-                                                              </span>
-                                                          {% endif %}
-                                                      </small>
-                                                      {% endif %}
-                                                  </div>
-                                                  <div>
-                                                      <button type="button" class="btn btn-sm btn-outline-theme-secondary unlink-parent"
-                                                              data-parent-id="{{ parent_item.question.id }}"
-                                                              data-parent-title="{{ parent_item.question.question_text }}"
-                                                              title="Bağlantıyı Kaldır">
-                                                          Kaldır
-                                                      </button>
-                                                  </div>
-                                              </li>
-                                              {% endif %}
-                                          {% endfor %}
-                                      </ul>
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
-
-                      <!-- Unlink Confirmation Modal -->
-                      <div class="modal fade" id="unlinkConfirmModal" tabindex="-1"
-                           aria-labelledby="unlinkConfirmModalLabel" aria-hidden="true">
-                          <div class="modal-dialog">
-                              <div class="modal-content">
-                                  <div class="modal-header">
-                                      <h5 class="modal-title" id="unlinkConfirmModalLabel">Bağlantıyı Kaldır</h5>
-                                      <button type="button" class="btn-close" data-bs-dismiss="modal"
-                                              aria-label="Kapat"></button>
-                                  </div>
-                                  <div class="modal-body">
-                                      <p id="unlinkConfirmMessage"></p>
-                                      <p class="text-muted small">Not: Bu soru/başlık silinmez, sadece üst soruyla/başlıkla olan bağlantısı kopar.</p>
-                                  </div>
-                                  <div class="modal-footer">
-                                      <button type="button" class="btn btn-theme-primary" data-bs-dismiss="modal">İptal</button>
-                                      <button type="button" class="btn btn-theme-secondary" id="confirmUnlinkBtn">Evet, Kaldır</button>
-                                  </div>
-                              </div>
-                          </div>
-                      </div>
-                  </div>
-
-                  <!-- Subquestions List -->
+                <!-- Subquestions List -->
                   <ul class="list-group mt-2 subquestions-list">
                       {% if subquestions_list %}
                           {% for subq_item in subquestions_list %}
@@ -1009,7 +746,7 @@
           $('#shareModal').modal('show');
       });
       
-      // Soru/başlık slug'ını şablondan alıyoruz (paylaş URL'sinde kullanılacak)
+      // Başlık slug'ını şablondan alıyoruz (paylaş URL'sinde kullanılacak)
       var questionSlug = "{{ question.slug }}";
       // Django URL şablonundan, paylaşım linki için bir template URL oluşturuyoruz.
       // "0" placeholder olarak kullanılıyor; modal açıldığında bu değeri currentAnswerId ile değiştireceğiz.
@@ -1090,30 +827,58 @@
       document.addEventListener('DOMContentLoaded', function() {
           const filterForm  = document.getElementById('filterForm');
           const answersDiv  = document.getElementById('answersContainer');
-          const questionSlug = "{{ question.slug }}";
+          const filterUrl = "{% url 'filter_answers' question.slug %}";
           const expandedAnswers = new Set();
           let filterTimer = null;
 
           if (!filterForm || !answersDiv) return;
 
-          // Filtre formundaki input'lara change/keyup event ekle (debounce)
-          filterForm.querySelectorAll('input').forEach(function(elem) {
-              if (elem.type === 'text') {
-                  elem.addEventListener('keyup', function() {
-                      scheduleFilter();
-                  });
-              } else {
-                  elem.addEventListener('change', function() {
-                      doFilterAjax();
-                  });
-              }
-          });
+          const toggle = document.getElementById('filterDropdownBtn');
+          const counter = document.getElementById('topic-filter-count');
+          const pagination = document.getElementById('topicPagination');
+          const reset = document.getElementById('clearTopicFilter');
+          const live = Boolean(document.getElementById('myAnswersCheck'));
+          let controller;
+          let original;
+          let applied = readFilters();
+          const initiallyFiltered = applied.size > 0;
 
-          // "Uygula" butonuna basıldığında (form submit)
-          filterForm.addEventListener('submit', function(e) {
-              e.preventDefault();
-              doFilterAjax();
-          });
+          function readFilters() {
+              const params = new URLSearchParams();
+              for (const [key, value] of new FormData(filterForm)) {
+                  if (value.trim()) params.set(key, value.trim());
+              }
+              return params;
+          }
+
+          function displayCount(params) {
+              counter.hidden = !params.size;
+              counter.textContent = params.size;
+              toggle.setAttribute('aria-label', params.size ? 'Yanıtları filtrele, etkin filtre sayısı ' + params.size : 'Yanıtları filtrele');
+          }
+          displayCount(applied);
+
+          if (live) {
+              filterForm.addEventListener('input', event => {
+                  controller?.abort();
+                  clearTimeout(filterTimer);
+                  filterTimer = setTimeout(doFilterAjax, event.target.type === 'checkbox' ? 0 : 250);
+              });
+              filterForm.addEventListener('submit', event => {
+                  event.preventDefault();
+                  doFilterAjax();
+                  bootstrap.Dropdown.getInstance(toggle)?.hide();
+              });
+              reset.addEventListener('click', event => {
+                  event.preventDefault();
+                  filterForm.reset();
+                  filterForm.querySelectorAll('input').forEach(input => {
+                      if (input.type === 'checkbox') input.checked = false;
+                      else input.value = '';
+                  });
+                  doFilterAjax();
+              });
+          }
 
           // Read-more için tek bir delegasyon handler
           answersDiv.addEventListener('click', function(event) {
@@ -1134,31 +899,45 @@
               applyReadMoreState(answerId, summary, fullText, link);
           });
 
-          function scheduleFilter() {
-              if (filterTimer) {
-                  clearTimeout(filterTimer);
+          async function doFilterAjax() {
+              clearTimeout(filterTimer);
+              document.getElementById("topic-filter-error").textContent = "";
+              const params = readFilters();
+              controller?.abort();
+              answersDiv.removeAttribute('aria-busy');
+              if (params.toString() === applied.toString()) return;
+              if (!params.size && initiallyFiltered) {
+                  location.assign(reset.href);
+                  return;
               }
-              filterTimer = setTimeout(doFilterAjax, 250);
-          }
-
-          function doFilterAjax() {
               syncExpandedFromDom();
-              const formData = new FormData(filterForm);
-              const queryParams = new URLSearchParams(formData);
-              const url = `/${questionSlug}/filter_answers/?` + queryParams.toString();
-              fetch(url, {
-                  method: 'GET',
-                  headers: { 'X-Requested-With': 'XMLHttpRequest' }
-              })
-              .then(response => response.text())
-              .then(htmlData => {
-                  answersDiv.innerHTML = htmlData;
-                  // Ajax ile gelen yeni cevap kartlarında "Tümünü Göster" işlevini yeniden başlat
+              const current = controller = new AbortController();
+              answersDiv.setAttribute('aria-busy', 'true');
+              try {
+                  if (params.size) {
+                      const response = await fetch(filterUrl + '?' + params, {
+                          signal: current.signal,
+                          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                      });
+                      if (!response.ok || response.redirected) throw new Error('filter');
+                      const html = await response.text();
+                      if (current.signal.aborted) return;
+                      original ??= Array.from(answersDiv.childNodes);
+                      answersDiv.innerHTML = html;
+                  } else {
+                      answersDiv.replaceChildren(...original);
+                  }
+                  applied = params;
+                  displayCount(params);
+                  pagination.hidden = Boolean(params.size);
                   reinitReadMore();
-              })
-              .catch(err => {
-                  console.error('Filtreleme hatası:', err);
-              });
+              } catch (error) {
+                  if (!current.signal.aborted) {
+                      document.getElementById('topic-filter-error').textContent = 'Yanıtlar filtrelenemedi. Tekrar deneyin.';
+                  }
+              } finally {
+                  if (current === controller) answersDiv.removeAttribute('aria-busy');
+              }
           }
 
           // Sayfa ilk yüklendiğinde read-more işlevini init et
@@ -1314,7 +1093,7 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('DOMContentLoaded', function() {
     const csrfToken = document.querySelector('[name=csrf-token]').content;
 
-    // Soru/başlık takip butonu
+    // Başlık takip butonu
     const followQuestionBtn = document.querySelector('.follow-question-btn');
     if (followQuestionBtn) {
         followQuestionBtn.addEventListener('click', function(e) {
@@ -1338,13 +1117,13 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(data => {
                 if (data.success) {
                     if (isFollowing) {
-                        icon.classList.remove('bi-bell-fill', 'text-primary');
+                        icon.classList.remove('bi-bell-fill');
                         icon.classList.add('bi-bell');
-                        this.title = 'Takip Et';
+                        this.setAttribute('aria-label', 'Başlığı takip et');
                     } else {
                         icon.classList.remove('bi-bell');
-                        icon.classList.add('bi-bell-fill', 'text-primary');
-                        this.title = 'Takibi Bırak';
+                        icon.classList.add('bi-bell-fill');
+                        this.setAttribute('aria-label', 'Takibi bırak');
                     }
                 }
             });
@@ -1426,12 +1205,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
   <!-- Link Existing Question Modal -->
   {% include 'core/link_existing_question_modal.html' %}
+{% include 'core/_topic_parent_modals.html' %}
 
   {% if user.is_superuser %}
     {% include 'core/admin_merge_question_modal.html' %}
   {% endif %}
 
-  <script src="{% static 'js/link_existing_question.js' %}"></script>
+  <script src="{% static 'js/link_existing_question.js' %}?v={{ STATIC_ASSET_VERSION }}-topics1"></script>
 
   <!-- Schema.org JSON-LD for SEO -->
   <script type="application/ld+json">
@@ -1510,82 +1290,6 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   </script>
   {% endif %}
-
-  <script>
-  // Üst soru/başlık bağlantısını kaldırma (child question'ın perspective'inden)
-  document.addEventListener('DOMContentLoaded', function() {
-      let currentParentId = null;
-      let currentParentTitle = null;
-      const confirmModal = new bootstrap.Modal(document.getElementById('unlinkConfirmModal'));
-
-      // Kaldır butonuna tıklandığında
-      document.addEventListener('click', function(e) {
-          const unlinkBtn = e.target.closest('.unlink-parent');
-          if (!unlinkBtn) return;
-
-          e.preventDefault();
-
-          currentParentId = unlinkBtn.dataset.parentId;
-          currentParentTitle = unlinkBtn.dataset.parentTitle;
-
-          // Modal mesajını güncelle ve göster
-          document.getElementById('unlinkConfirmMessage').textContent =
-              `"${currentParentTitle}" sorusundan/başlığından bağlantıyı kaldırmak istediğinize emin misiniz?`;
-          confirmModal.show();
-      });
-
-      // Onay butonuna tıklandığında
-      document.getElementById('confirmUnlinkBtn').addEventListener('click', function() {
-          const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-
-          fetch(`{{ request.path }}unlink-from-parent/${currentParentId}/`, {
-              method: 'POST',
-              headers: {
-                  'X-CSRFToken': csrftoken,
-                  'Content-Type': 'application/json',
-              },
-          })
-          .then(response => response.json())
-          .then(data => {
-              if (data.success) {
-                  confirmModal.hide();
-
-                  // Üst soruyu/başlığı her iki listeden de kaldır (hem unlink modal hem parent modal)
-                  document.querySelectorAll(`[data-parent-id="${currentParentId}"]`).forEach(function(el) {
-                      el.closest('li').remove();
-                  });
-
-                  // Her iki listeyi de kontrol et
-                  const unlinkList = document.querySelector('.unlink-parents-list');
-                  const parentList = document.querySelector('.parent-questions-list');
-
-                  // Eğer hiç parent kalmadıysa modal'ları kapat ve sayfayı yenile
-                  if ((unlinkList && unlinkList.querySelectorAll('li').length === 0) ||
-                      (parentList && parentList.querySelectorAll('li').length === 0)) {
-                      // Her iki modal'ı da kapat
-                      const unlinkModal = bootstrap.Modal.getInstance(document.getElementById('unlinkParentsModal'));
-                      const parentModal = bootstrap.Modal.getInstance(document.getElementById('parentQuestionsModal'));
-                      if (unlinkModal) unlinkModal.hide();
-                      if (parentModal) parentModal.hide();
-
-                      // Sayfayı yenile (üst soru/başlık butonunu ve unlink ikonunu güncellemek için)
-                      location.reload();
-                  }
-
-                  showToast(data.message, 'success');
-              } else {
-                  confirmModal.hide();
-                  showToast('Hata: ' + data.error, 'error');
-              }
-          })
-          .catch(error => {
-              console.error('Error:', error);
-              confirmModal.hide();
-              showToast('Bir hata oluştu. Lütfen tekrar deneyin.', 'error');
-          });
-      });
-  });
-  </script>
 
   <script>
   // Bibliography chevron rotation

@@ -1,0 +1,26 @@
+{% if user.is_authenticated %}
+<div class="topic-tools">
+  <button type="button" class="follow-question-btn" data-question-id="{{ question.id }}"
+          aria-label="{% if user_is_following_question %}Takibi bırak{% else %}Başlığı takip et{% endif %}">
+    <i aria-hidden="true" class="bi {% if user_is_following_question %}bi-bell-fill{% else %}bi-bell{% endif %}"></i>
+  </button>
+  <button type="button" data-bs-toggle="modal" data-bs-target="#linkExistingQuestionModal" aria-label="Üst başlık ekle">
+    <i aria-hidden="true" class="bi bi-link-45deg"></i>
+  </button>
+  {% if can_unlink_parent %}
+    <button type="button" data-bs-toggle="modal" data-bs-target="#unlinkParentsModal" aria-label="Üst başlıktan ayır">
+      <i aria-hidden="true" class="bi bi-scissors"></i>
+    </button>
+  {% endif %}
+  {% if user.is_superuser %}
+    <button type="button" data-bs-toggle="modal" data-bs-target="#adminMergeQuestionModal" aria-label="Başlığı taşı veya birleştir">
+      <i aria-hidden="true" class="bi bi-arrow-right-circle"></i>
+    </button>
+  {% endif %}
+  {% if request.user != question.user %}
+    <a href="{% url 'report_content' %}?content_type=question&object_id={{ question.id }}&next={{ request.get_full_path|urlencode }}" aria-label="İçeriği bildir">
+      <i aria-hidden="true" class="bi bi-flag"></i>
+    </a>
+  {% endif %}
+</div>
+{% else %}<div></div>{% endif %}

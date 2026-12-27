@@ -1,0 +1,27 @@
+<div class="dropdown topic-filter">
+  <button class="btn btn-sm" type="button" id="filterDropdownBtn" data-bs-toggle="dropdown"
+          data-bs-auto-close="outside" aria-expanded="false" aria-label="Yanıtları filtrele">
+    <i class="bi bi-funnel" aria-hidden="true"></i><span id="topic-filter-count" hidden></span>
+  </button>
+  <div class="dropdown-menu dropdown-menu-end" aria-labelledby="filterDropdownBtn">
+    <form id="filterForm" autocomplete="off">
+      <div class="d-flex align-items-center justify-content-between">
+        <strong>Yanıtları filtrele</strong>
+        <a href="{% url 'question_detail' question.slug %}" id="clearTopicFilter">Temizle</a>
+      </div>
+      {% if user.is_authenticated %}
+        <label><input type="checkbox" name="my_answers" value="on" id="myAnswersCheck" {% if my_answers == 'on' %}checked{% endif %}>Benim yanıtlarım</label>
+        <label><input type="checkbox" name="followed" value="on" id="followedCheck" {% if followed == 'on' %}checked{% endif %}>Takip ettiklerim</label>
+      {% endif %}
+      <div class="topic-search">
+        <i class="bi bi-person" aria-hidden="true"></i>
+        <input type="search" class="form-control" name="username" placeholder="Kullanıcı adı" aria-label="Kullanıcı adı" value="{{ filter_username|default_if_none:'' }}">
+      </div>
+      <div class="topic-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input type="search" class="form-control" name="keyword" placeholder="Yanıtlarda ara" aria-label="Yanıtlarda ara" value="{{ filter_keyword|default_if_none:'' }}">
+      </div>
+      <button type="submit" class="btn btn-theme-primary">Uygula</button>
+    </form>
+  </div>
+</div>

@@ -65,16 +65,16 @@
                         <div class="card-body text-center">
                             <h5 class="card-title">Kullanıcı Sayısı</h5>
                             <p class="display-4">{{ user_count }}</p>
-                            <small class="text-muted">Soru/Yanıt Giren</small>
+                            <small class="text-muted">Başlık açan veya yanıt veren</small>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-3 mb-3">
                     <div class="card">
                         <div class="card-body text-center">
-                            <h5 class="card-title">Toplam Soru/başlık</h5>
+                            <h5 class="card-title">Toplam Başlık</h5>
                             <p class="display-4">{{ total_questions }}</p>
-                            <small class="text-muted">Soru/başlık</small>
+                            <small class="text-muted">Başlık</small>
                         </div>
                     </div>
                 </div>
@@ -134,10 +134,10 @@
 
         {% elif active_tab == 'users' %}
         <div class="tab-pane show active" id="users" role="region" aria-labelledby="users-tab">
-            <h3 class="mt-3">En çok soru/başlık açan kullanıcılar</h3>
+            <h3 class="mt-3">En çok başlık açan kullanıcılar</h3>
             <ul class="mb-4">
                 {% for user in top_question_users %}
-                    <li><a href="{% url 'user_profile' user.username %}">{{ user.username }}</a> - {{ user.question_count }} soru/başlık</li>
+                    <li><a href="{% url 'user_profile' user.username %}">{{ user.username }}</a> - {{ user.question_count }} başlık</li>
                 {% endfor %}
             </ul>
             <h3>En Çok Yanıt Veren Kullanıcılar</h3>
@@ -150,7 +150,7 @@
 
         {% elif active_tab == 'questions-answers' %}
         <div class="tab-pane show active" id="questions-answers" role="region" aria-labelledby="questions-answers-tab">
-            <h3 class="mt-3 mb-3">En çok olumlu oy alan sorular/başlıklar</h3>
+            <h3 class="mt-3 mb-3">En çok olumlu oy alan başlıklar</h3>
             <div class="list-group mb-4">
                 {% for question in top_liked_questions %}
                     <a href="{% url 'question_detail' question.slug %}" class="list-group-item list-group-item-action">
@@ -160,7 +160,7 @@
                         </div>
                     </a>
                 {% empty %}
-                    <p class="text-muted">Henüz olumlu oy alan soru/başlık yok.</p>
+                    <p class="text-muted">Henüz olumlu oy alan başlık yok.</p>
                 {% endfor %}
             </div>
             <h3 class="mb-3">En çok olumlu oy alan yanıtlar</h3>
@@ -184,7 +184,7 @@
 
         {% elif active_tab == 'likes-saves' %}
         <div class="tab-pane show active" id="likes-saves" role="region" aria-labelledby="likes-saves-tab">
-            <h3 class="mt-3">En Çok Kaydedilen Sorular/başlıklar</h3>
+            <h3 class="mt-3">En Çok Kaydedilen Başlıklar</h3>
             <ul class="mb-4">
                 {% for question in top_saved_questions %}
                     <li><a href="{% url 'question_detail' question.slug %}">{{ question.question_text }}</a> - {{ question.save_count }} kez kaydedildi</li>

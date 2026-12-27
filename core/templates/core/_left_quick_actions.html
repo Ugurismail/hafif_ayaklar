@@ -1,10 +1,10 @@
-<section class="left-navigation" aria-label="Soru/başlık araçları" data-day-active="{{ left_day_active|yesno:'true,false' }}">
-    <div class="left-toolbar" role="group" aria-label="Soru/başlık işlemleri">
+<section class="left-navigation" aria-label="Başlık araçları" data-day-active="{{ left_day_active|yesno:'true,false' }}">
+    <div class="left-toolbar" role="group" aria-label="Başlık işlemleri">
         {% if user.is_authenticated %}
         <form method="get" id="left-follow-form" class="left-follow-form">
             {% for key, value in left_form_query %}{% if key != 'followed' %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
             {% if left_day %}<input type="hidden" name="day" value="{{ left_day|date:'Y-m-d' }}">{% endif %}
-            <label for="followed-filter-btn" class="visually-hidden">Soru/başlık görünümü</label>
+            <label for="followed-filter-btn" class="visually-hidden">Başlık görünümü</label>
             <select name="followed" id="followed-filter-btn" class="left-mode-select">
                 <option value="0"{% if not show_followed_only %} selected{% endif %}>Tümü</option>
                 <option value="1"{% if show_followed_only %} selected{% endif %}>Takip</option>
@@ -14,8 +14,8 @@
         {% else %}<a href="{{ left_current_url }}" class="left-mode-current" data-left-all>Tümü</a>{% endif %}
         <div class="left-actions">
             <a href="{{ left_current_url }}" id="latest-questions-btn" class="left-tool left-reset" data-bs-toggle="tooltip" title="Güncel listeye dön" aria-label="Güncel listeye dön" hidden><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></a>
-            <button type="button" id="random-question-btn" class="left-tool" data-bs-toggle="tooltip" title="Doldur" aria-label="Doldur: rastgele soruları/başlıkları listele"><i class="bi bi-shuffle" aria-hidden="true"></i></button>
-            <button type="button" id="shuffle-btn" class="left-tool" data-bs-toggle="tooltip" title="Git" aria-label="Git: rastgele bir soru/başlık aç"><i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+            <button type="button" id="random-question-btn" class="left-tool" data-bs-toggle="tooltip" title="Doldur" aria-label="Doldur: rastgele başlıkları listele"><i class="bi bi-shuffle" aria-hidden="true"></i></button>
+            <button type="button" id="shuffle-btn" class="left-tool" data-bs-toggle="tooltip" title="Git" aria-label="Git: rastgele bir başlık aç"><i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
             <button type="button" id="left-date-toggle" class="left-tool" data-bs-toggle="tooltip" aria-label="Tarih: güne git" aria-controls="left-date-form" aria-expanded="{{ left_day_error|yesno:'true,false' }}" title="Tarih"><i class="bi bi-calendar3" aria-hidden="true"></i></button>
         </div>
     </div>

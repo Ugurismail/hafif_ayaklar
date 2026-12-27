@@ -273,19 +273,19 @@
         <h5><i class="bi bi-funnel"></i> Hızlı Filtreler</h5>
         {% if user.is_authenticated %}
         <button class="btn btn-theme-primary btn-filter" id="btn-me">
-            <i class="bi bi-person-fill"></i> Sadece Benim Sorularım
+            <i class="bi bi-person-fill"></i> Sadece Benim Başlıklarım
         </button>
         {% endif %}
         <button class="btn btn-outline-theme-primary btn-filter" id="btn-all">
-            <i class="bi bi-grid-3x3"></i> Tüm Sorular
+            <i class="bi bi-grid-3x3"></i> Tüm Başlıklar
         </button>
     </div>
 
     <!-- Search Questions -->
     <div class="filter-section">
-        <h5><i class="bi bi-search"></i> Soru Ara</h5>
+        <h5><i class="bi bi-search"></i> Başlık Ara</h5>
         <input type="text" class="form-control mb-2" id="question-search-input"
-               placeholder="Soru başlığı ara..." autocomplete="off">
+               placeholder="Başlık ara..." autocomplete="off">
         <div id="question-search-results" class="list-group" style="max-height: 200px; overflow-y: auto;"></div>
     </div>
 
@@ -320,7 +320,7 @@
     <div class="filter-section">
         <h5><i class="bi bi-bar-chart"></i> İstatistikler</h5>
         <div class="stats-text">
-            <p><strong><span id="stat-total-nodes">0</span></strong> soru, <strong><span id="stat-total-links">0</span></strong> bağlantı</p>
+            <p><strong><span id="stat-total-nodes">0</span></strong> başlık, <strong><span id="stat-total-links">0</span></strong> bağlantı</p>
             <p><strong><span id="stat-total-users">0</span></strong> kullanıcı</p>
         </div>
     </div>

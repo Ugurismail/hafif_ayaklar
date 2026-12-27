@@ -13,8 +13,8 @@
     <div class="row">
         {% include 'core/_left_sidebar.html' %}
         <div class="col-md-10">
-            <h2>"{{ query }}" soruyu/başlığı oluştur</h2>
-            <p>Bu soru/başlık altında ilk yanıtı siz yazabilirsiniz:</p>
+            <h2>"{{ query }}" başlığını oluştur</h2>
+            <p>Bu başlık altında ilk yanıtı siz yazabilirsiniz:</p>
             <form method="post" id="questionForm">
                 {% csrf_token %}
                 <div class="form-group mt-3">
@@ -35,7 +35,7 @@
                             <i class="bi bi-image"></i> Görsel
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-reference-btn me-2">
-                            (bkz:soru)
+                            (bkz:başlık)
                         </button>
                         <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-ref-link-btn me-2">
                             <i class="bi bi-box-arrow-in-up-right"></i> hede
@@ -331,9 +331,9 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
 
     if (!questionText && !answerText) {
         if (typeof showToast === 'function') {
-            showToast('Soru/başlık veya içerik boş olamaz!', 'warning');
+            showToast('Başlık veya içerik boş olamaz!', 'warning');
         } else {
-            alert('Soru/başlık veya içerik boş olamaz!');
+            alert('Başlık veya içerik boş olamaz!');
         }
         return;
     }
@@ -348,8 +348,8 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
             reference_context: document.querySelector('[name="reference_context"]')?.value || '',
             title: questionText,
             content: answerText,
-            question_id: null,  // Yeni soru/başlık için question_id yok
-            draft_source: 'question_from_search'  // Aramadan soru/başlık olarak işaretle
+            question_id: null,  // Yeni başlık için question_id yok
+            draft_source: 'question_from_search'  // Aramadan başlık olarak işaretle
         })
     })
     .then(r => r.json())

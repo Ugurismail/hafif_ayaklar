@@ -112,3 +112,99 @@ body.pen-focus :is(#mainNavbar,.floating-tools) {visibility:hidden}
 .profile-page #answersList .delete-answer-btn {color:var(--text-color);border-color:var(--detail-rule)}
 .profile-page #answersList .delete-answer-btn:hover {color:var(--button-text-color);background:var(--button-background-color)}
 #mainContent .profile-page .word-list li:hover {transform:none;background:var(--hover-background-color)}
+
+/* Başlık eylemleri ve yan panel */
+.topic-navigation, .topic-tools {
+    display:flex; flex-wrap:wrap; align-items:center; gap:4px;
+}
+.topic-navigation {gap:6px; align-items:stretch}
+.topic-navigation > * {
+    display:flex; flex:1 1 112px; justify-content:center; align-items:center; gap:6px;
+    border:1px solid var(--detail-rule); border-radius:9px; padding:10px 5px;
+    background:var(--detail-soft); text-decoration:none; color:var(--link-color);
+    font:500 13px/1.35 system-ui,sans-serif;
+}
+.topic-navigation > :is(:hover,:focus-visible) {border-color:currentColor}
+.topic-tools {flex-shrink:0}
+.topic-tools > *, #filterDropdownBtn, #linkExistingQuestionModal .modal-header button {
+    display:inline-grid; place-items:center; position:relative;
+    color:var(--link-color); border:0; background:transparent; border-radius:9px;
+    width:38px; height:38px; padding:0; text-decoration:none;
+}
+.action .topic-tools i, #filterDropdownBtn i {font-size:19px; line-height:1}
+.action .topic-tools .bi-link-45deg {font-size:23px}
+.topic-tools > :is(:hover,:focus-visible), #filterDropdownBtn:is(.show,:hover,:focus-visible) {
+    background:var(--detail-soft); color:var(--link-color);
+}
+.topic-tools > :focus-visible::after, .topic-tools > :hover::after {
+    content:attr(aria-label); pointer-events:none; position:absolute; top:calc(100% + 5px);
+    left:0; z-index:12; white-space:nowrap; padding:7px 10px; border-radius:7px;
+    background:var(--text-color); color:var(--background-color); font:500 13px/1.35 system-ui,sans-serif;
+    box-shadow:0 4px 12px #0002;
+}
+@media (hover:none) {
+    .topic-tools > :hover:not(:focus-visible)::after {display:none}
+}
+@media (max-width:575px) {
+    .action:has(.topic-tools) {flex-wrap:wrap; gap:4px}
+    .topic-tools > * {height:42px;width:42px}
+    .topic-tools > :nth-child(n+4)::after {left:auto;right:0}
+}
+#topic-filter-count {
+    position:absolute; top:0; right:0; min-width:16px; border-radius:10px;
+    background:var(--link-color); color:var(--background-color); font:600 11px/16px system-ui,sans-serif;
+}
+.topic-filter .dropdown-menu, #linkExistingQuestionModal .modal-content {
+    --topic-line:color-mix(in srgb,var(--text-color) 17%,transparent);
+    border:1px solid var(--topic-line) !important; border-radius:15px;
+    box-shadow:0 12px 38px #0002; color:var(--text-color);
+    background:var(--content-background-color) !important;
+}
+.topic-filter .dropdown-menu {
+    width:min(315px,calc(100vw - 2rem)); max-height:75dvh; overflow:auto; padding:18px !important;
+}
+#filterForm {display:grid; gap:12px; margin:0; font:15px/1.45 system-ui,sans-serif}
+#filterForm > div:first-child {padding-bottom:12px; border-bottom:1px solid var(--topic-line)}
+#filterForm label {display:flex; align-items:center; gap:10px; cursor:pointer; margin:0}
+#filterForm input[type=checkbox] {width:17px;height:17px;accent-color:var(--link-color)}
+#clearTopicFilter {font-size:13px; color:var(--link-color); text-decoration:none}
+#clearTopicFilter:hover {text-decoration:underline}
+#filterForm button {border-radius:9px; font:inherit; padding:9px}
+#linkExistingQuestionModal .modal-header {border:0; padding:18px 20px 0 24px}
+#linkExistingQuestionModal .modal-title {font-size:1.45rem; font-weight:600}
+#linkExistingQuestionModal .modal-body {padding:14px 24px 22px; font:15px/1.5 system-ui,sans-serif}
+#linkExistingQuestionModal .topic-context {
+    display:flex; gap:12px; align-items:baseline; padding:12px 14px;
+    background:color-mix(in srgb,var(--link-color) 8%,transparent);
+    color:var(--link-color); border-radius:10px; overflow-wrap:anywhere;
+}
+#linkExistingQuestionModal label {margin-bottom:9px}
+.topic-search {position:relative; min-width:0}
+.topic-search > i {position:absolute; top:50%; transform:translateY(-50%); left:13px; pointer-events:none; opacity:.75}
+.topic-search input.form-control {
+    border:1px solid var(--topic-line) !important; border-radius:9px; padding:10px 12px 10px 39px;
+    color:var(--text-color); font:inherit;
+}
+.topic-search input.form-control::placeholder {opacity:.72}
+.topic-search input.form-control:focus {border-color:var(--link-color) !important}
+#link-question-no-results {font-size:13px; margin-top:10px; opacity:.8}
+#link-question-search-results .list-group-item {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    background:none; color:inherit; border:0; border-bottom:1px solid var(--topic-line);
+    padding:12px 8px; overflow-wrap:anywhere;
+}
+#link-question-search-results small {flex:none; opacity:.75}
+#link-question-search-results .list-group-item:is(:hover,:focus-visible,.active) {
+    color:var(--link-color);background:color-mix(in srgb,var(--link-color) 8%,transparent);
+}
+
+:is(#parentQuestionsModal,#unlinkParentsModal) .modal-content {border-radius:15px;color:var(--text-color)}
+:is(#parentQuestionsModal,#unlinkParentsModal) .list-group-item {gap:12px;overflow-wrap:anywhere}
+.modal-footer.topic-confirm {
+    overflow:auto; overflow-wrap:anywhere; border:0;
+    padding:16px; font:15px/1.5 system-ui,sans-serif;
+}
+.topic-confirm [data-cancel] {color:var(--text-color);background:none;border:0}
+.topic-confirm .btn {font:inherit;padding:8px 12px}
+.topic-confirm p {margin-bottom:16px}
+.topic-confirm[hidden] {display:none}

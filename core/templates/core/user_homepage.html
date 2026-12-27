@@ -36,7 +36,7 @@
         <div class="col-md-2 d-flex flex-column sol-scroll" style="border-left: 1px solid #ccc; height: 100%; min-height: 0;">
             <div style="flex:1 1 0; overflow-y:auto; min-height:0;">
                 {% if user.is_authenticated %}
-                <h5>Başlangıç Sorularınız/başlıklarınız</h5>
+                <h5>Başlangıç Başlıklarınız</h5>
                 {% if starting_questions %}
                     <ul class="list-unstyled">
                         {% for item in starting_questions %}
@@ -50,14 +50,14 @@
                         {% endfor %}
                     </ul>
                 {% else %}
-                    <p>Henüz başlangıç sorunuz yok.</p>
+                    <p>Henüz başlangıç başlığınız yok.</p>
                 {% endif %}
                 <!-- "Başlangıç Sorusu Ekle" Butonu -->
-                <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç Sorusu/başlığı Ekle</a>
+                <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç başlığı ekle</a>
                 {% include 'core/pagination.html' with page_obj=starting_questions page_param='starting_page' %}
                 {% else %}
                 <h5>Hafif Ayaklar'a Hoş Geldiniz</h5>
-                <p>Başlangıç sorularınızı görmek ve oluşturmak için giriş yapın.</p>
+                <p>Başlangıç başlıklarınızı görmek ve oluşturmak için giriş yapın.</p>
                 <a href="{% url 'login' %}" class="btn btn-theme-primary mt-2 col-12">Giriş Yap</a>
                 <a href="{% url 'signup' %}" class="btn btn-outline-theme-primary mt-2 col-12">Üye Ol</a>
                 {% endif %}

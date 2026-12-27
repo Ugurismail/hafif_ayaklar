@@ -35,16 +35,16 @@ def add_existing_subquestion(request, slug):
     if request.method == 'POST':
         parent_question_id = request.POST.get('subquestion_id')  # Confusingly named in JS, but this is the parent
         if not parent_question_id:
-            return JsonResponse({'success': False, 'error': 'Soru ID eksik'}, status=400)
+            return JsonResponse({'success': False, 'error': 'Başlık ID eksik'}, status=400)
 
         try:
             parent_question = Question.objects.get(id=parent_question_id)
         except Question.DoesNotExist:
-            return JsonResponse({'success': False, 'error': 'Soru bulunamadı'}, status=404)
+            return JsonResponse({'success': False, 'error': 'Başlık bulunamadı'}, status=404)
 
         # Kendine bağlama kontrolü
         if current_question.id == parent_question.id:
-            return JsonResponse({'success': False, 'error': 'Bir soru kendisine alt soru olarak eklenemez'}, status=400)
+            return JsonResponse({'success': False, 'error': 'Bir başlık kendisine alt başlık olarak eklenemez'}, status=400)
 
         # Kullanıcı bu başlıkta entry yazmadıysa bağlayamasın
         if not Answer.objects.filter(question=current_question, user=request.user).exists():
@@ -59,7 +59,7 @@ def add_existing_subquestion(request, slug):
             child=current_question,
             user=request.user
         ).exists():
-            return JsonResponse({'success': False, 'error': 'Bu başlık zaten seçilen başlığın alt sorusu'}, status=400)
+            return JsonResponse({'success': False, 'error': 'Bu başlık zaten seçilen başlığın alt başlığı'}, status=400)
 
         # Döngüsel bağlantı kontrolü
         if would_create_cycle_user_based(parent_question, current_question, request.user):
@@ -70,7 +70,7 @@ def add_existing_subquestion(request, slug):
         child_is_starting = StartingQuestion.objects.filter(question=current_question, user=request.user).exists()
 
         if parent_is_starting and child_is_starting:
-            return JsonResponse({'success': False, 'error': 'İki başlangıç sorusu birbirine eklenemez'}, status=400)
+            return JsonResponse({'success': False, 'error': 'İki başlangıç başlığı birbirine eklenemez'}, status=400)
 
         # Kullanıcı-bazlı bağlantıyı ekle: parent_question -> current_question
         QuestionRelationship.objects.create(
@@ -102,7 +102,7 @@ def add_existing_subquestion(request, slug):
 
         return JsonResponse({
             'success': True,
-            'message': f'Bu başlık "{parent_question.question_text}" başlığının alt sorusu olarak eklendi',
+            'message': f'Bu başlık "{parent_question.question_text}" başlığının alt başlığı olarak eklendi',
             'parent_question_id': parent_question.id,
             'parent_question_text': parent_question.question_text
         })
@@ -173,7 +173,7 @@ def search_questions_for_linking(request):
 
     try:
         current_question = Question.objects.get(id=current_question_id)
-    except Question.DoesNotExist:
+    except (Question.DoesNotExist, ValueError, OverflowError):
         return JsonResponse({'results': []})
 
     # Kullanıcının mevcut parent'larını al (kullanıcı-bazlı)
@@ -188,13 +188,13 @@ def search_questions_for_linking(request):
     ).exclude(
         id=current_question_id  # Kendisini hariç tut
     ).exclude(
-        id__in=user_parent_ids  # Kullanıcının bu sorusu için zaten parent olanları hariç tut
-    ).distinct()[:10]
+        id__in=user_parent_ids  # Kullanıcının bu başlığı için zaten parent olanları hariç tut
+    ).annotate(answer_count=Count('answers')).order_by('question_text', 'pk')[:10]
 
     results = [{
         'id': q.id,
         'text': q.question_text,
-        'answer_count': q.answers.count()
+        'answer_count': q.answer_count
     } for q in questions]
 
     return JsonResponse({'results': results})
@@ -203,9 +203,9 @@ def search_questions_for_linking(request):
 @login_required
 def unlink_from_parent(request, slug, parent_id):
     """
-    Child question'ın perspective'inden: Bu soruyu belirtilen parent'tan ayırır.
-    Not: Unlink sonrası soru orphan kalsa bile otomatik olarak StartingQuestion yapılmaz;
-    kullanıcı isterse ayrıca başlangıç sorusu olarak ekler.
+    Child question'ın perspective'inden: Bu başlığı belirtilen parent'tan ayırır.
+    Not: Unlink sonrası başlık orphan kalsa bile otomatik olarak StartingQuestion yapılmaz;
+    kullanıcı isterse ayrıca başlangıç başlığı olarak ekler.
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'POST metodu gerekli'}, status=400)
@@ -223,7 +223,7 @@ def unlink_from_parent(request, slug, parent_id):
     ).exists()
 
     if not relationship_exists:
-        return JsonResponse({'success': False, 'error': 'Bu soru zaten üst soru değil veya sizin bağlantınız yok'}, status=400)
+        return JsonResponse({'success': False, 'error': 'Bu üst başlıkla size ait bir bağlantı yok'}, status=400)
 
     # İlişkiyi kaldır (sadece bu kullanıcı için)
     QuestionRelationship.objects.filter(
@@ -251,7 +251,7 @@ def unlink_from_parent(request, slug, parent_id):
 
     return JsonResponse({
         'success': True,
-        'message': f'"{parent_question.question_text}" sorusundan bağlantı kaldırıldı'
+        'message': f'"{parent_question.question_text}" başlığıyla bağlantı kaldırıldı'
     })
 
 

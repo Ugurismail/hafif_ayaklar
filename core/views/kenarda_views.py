@@ -320,7 +320,7 @@ def _publish_draft(request, pk):
 
     # Taslak bir soruya bağlı mı kontrol et
     if taslak.question is None:
-        return JsonResponse({"status":"fail", "error": "Taslak bir soruya bağlı değil"}, status=400)
+        return JsonResponse({"status":"fail", "error": "Taslak bir başlığa bağlı değil"}, status=400)
 
     # Var olan yanıtın düzenleme taslağı mı, yoksa yeni yanıt mı?
     if taslak.answer:

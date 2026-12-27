@@ -1,21 +1,21 @@
-<!-- link_existing_question_modal.html -->
-<div class="modal fade" id="linkExistingQuestionModal" tabindex="-1"
-     aria-labelledby="linkExistingQuestionModalLabel" aria-hidden="true"
+<div class="modal fade" id="linkExistingQuestionModal" tabindex="-1" aria-labelledby="linkExistingQuestionModalLabel" aria-hidden="true"
      data-question-slug="{{ question.slug }}" data-question-id="{{ question.id }}">
-  <div class="modal-dialog modal-lg">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="linkExistingQuestionModalLabel">Soru/başlık bağlantıları</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+        <h5 class="modal-title" id="linkExistingQuestionModalLabel">Üst başlık ekle</h5>
+        <button type="button" data-bs-dismiss="modal" aria-label="Kapat"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
       </div>
       <div class="modal-body">
-        <a class="btn btn-theme-primary mb-3" href="{% url 'add_subquestion' question.slug %}">Yeni alt soru/başlık ekle</a>
-        <p class="text-muted small mb-2">Bu soru/başlık hangisinin altına eklensin?</p>
-        <input type="text" id="link-question-search-input" class="form-control mb-3" placeholder="Üst soru/başlık ara..." autocomplete="off">
-        <div id="link-question-search-results" class="list-group" role="listbox"></div>
-        <div id="link-question-no-results" class="text-muted text-center mt-3" style="display: none;">
-          Sonuç bulunamadı
+        <p class="topic-context"><i class="bi bi-diagram-2" aria-hidden="true"></i><strong>{{ question.question_text }}</strong></p>
+        <label for="link-question-search-input">Bu başlığı hangisinin altına eklemek istiyorsun?</label>
+        <div class="topic-search">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="search" id="link-question-search-input" class="form-control" placeholder="Üst başlık ara" autocomplete="off"
+                 aria-describedby="link-question-no-results" aria-controls="link-question-search-results">
         </div>
+        <div id="link-question-no-results" role="status">En az 2 karakter yaz.</div>
+        <div id="link-question-search-results" class="list-group"></div>
       </div>
     </div>
   </div>

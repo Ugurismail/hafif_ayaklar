@@ -101,7 +101,7 @@ class QuestionForm(forms.ModelForm):
         widgets = {
             'question_text': forms.TextInput(attrs={
                 'class': 'form-control auto-expand',
-                'placeholder': 'Soru/başlık girin'
+                'placeholder': 'Başlık girin'
             }),
         }
 
@@ -130,7 +130,7 @@ class StartingQuestionForm(forms.ModelForm):
         widgets = {
             'question_text': forms.TextInput(attrs={
                 'class': 'form-control auto-expand',
-                'placeholder': 'Soru/başlık'
+                'placeholder': 'Başlık'
             }),
         }
         labels = {

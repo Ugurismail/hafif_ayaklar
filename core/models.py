@@ -861,7 +861,7 @@ class Definition(models.Model):
         try:
             return f"{self.question.question_text} / {self.user.username}"
         except Question.DoesNotExist:
-            return f"Tanım #{self.id} (Soru silinmiş)"
+            return f"Tanım #{self.id} (Başlık silinmiş)"
     
 class Reference(models.Model):
     author_surname = models.CharField(max_length=100, verbose_name="Yazar Soyadı")
@@ -1345,7 +1345,7 @@ class Notification(models.Model):
     def create_new_subquestion_notification(cls, recipient, subquestion, parent_question, actor=None):
         """Create notification for new subquestion to followed question"""
         actor = actor or subquestion.user
-        message = f"{actor.username} takip ettiğin başlığa alt soru ekledi: {subquestion.question_text}"
+        message = f"{actor.username} takip ettiğin başlığa alt başlık ekledi: {subquestion.question_text}"
         return cls.objects.create(
             recipient=recipient,
             sender=actor,

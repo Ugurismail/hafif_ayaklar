@@ -7,7 +7,7 @@
         <div class="col-md-10">
           <div class="card">
               <div class="card-header">
-                  <h3>Alt Soru/başlık Ekle</h3>
+                  <h3>Alt başlık ekle</h3>
               </div>
               <div class="card-body">
                   <form method="post">
@@ -48,8 +48,8 @@
 
                               <!-- (bkz:soru) -->
                               <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-reference-btn me-2"
-                                      title="Bir diğer Soru/başlığa referans ver">
-                                  (bkz:soru)
+                                      title="Bir diğer başlığa referans ver">
+                                  (bkz:başlık)
                               </button>
   
                               <!-- (ref:...) -->
@@ -358,9 +358,9 @@ document.getElementById('kenarda-dursun-btn')?.addEventListener('click', functio
 
     if (!questionText && !answerText) {
         if (typeof showToast === 'function') {
-            showToast('Soru/başlık veya içerik boş olamaz!', 'warning');
+            showToast('Başlık veya içerik boş olamaz!', 'warning');
         } else {
-            alert('Soru/başlık veya içerik boş olamaz!');
+            alert('Başlık veya içerik boş olamaz!');
         }
         return;
     }

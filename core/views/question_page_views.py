@@ -77,11 +77,10 @@ def question_detail(request, slug):
 
     all_answers = question.answers.select_related('user').order_by('created_at')
 
-    if my_answers == 'on':
+    if request.user.is_authenticated and my_answers == 'on':
         all_answers = all_answers.filter(user=request.user)
-    if followed == 'on':
-        followed_users = request.user.userprofile.following.all()
-        all_answers = all_answers.filter(user__in=followed_users)
+    if request.user.is_authenticated and followed == 'on':
+        all_answers = all_answers.filter(user_id__in=request.user.userprofile.following.values('user_id'))
     if username:
         all_answers = all_answers.filter(user__username__iexact=username)
     if keyword:
@@ -148,6 +147,7 @@ def question_detail(request, slug):
         'followed_answer_ids': followed_answer_ids,
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
+        'can_unlink_parent': has_parent,
         **editor_context(request, question),
     }
     request.page_render_start = time.perf_counter()
@@ -257,7 +257,7 @@ def add_subquestion(request, slug):
 
             if taslak:
                 taslak.delete()
-            messages.success(request, 'Alt soru başarıyla eklendi.')
+            messages.success(request, 'Alt başlık başarıyla eklendi.')
             return redirect('question_detail', slug=subquestion.slug)
     else:
         form = QuestionForm(initial={
@@ -290,12 +290,12 @@ def delete_question(request, slug):
                 question.users.remove(request.user)
                 if question.users.count() == 0:
                     delete_question_and_subquestions(question)
-                    messages.success(request, 'Soru ve alt soruları başarıyla silindi.')
+                    messages.success(request, 'Başlık ve alt başlıkları başarıyla silindi.')
                 else:
-                    messages.success(request, 'Soru sizin için silindi.')
+                    messages.success(request, 'Başlık sizin için silindi.')
             return redirect('user_homepage')
         else:
-            messages.error(request, 'Bu soruyu silme yetkiniz yok.')
+            messages.error(request, 'Bu başlığı silme yetkiniz yok.')
             return redirect('question_detail', slug=question.slug)
     else:
         return render(request, 'core/confirm_delete_question.html', {'question': question})

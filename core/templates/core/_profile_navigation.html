@@ -2,7 +2,7 @@
     <details{% if active_tab == 'girdiler' or active_tab == 'baslangic_sorulari' or active_tab == 'revizyonlar' %} open{% endif %}>
         <summary><i class="bi bi-journal-text"></i> Yazılar <i class="bi bi-chevron-down"></i></summary>
         <a id="girdiler-tab" href="?tab=girdiler" {% if active_tab == 'girdiler' %}aria-current="page"{% endif %}>Entryler</a>
-        <a id="baslangic-sorulari-tab" href="?tab=baslangic_sorulari" {% if active_tab == 'baslangic_sorulari' %}aria-current="page"{% endif %}>Sorular/başlıklar</a>
+        <a id="baslangic-sorulari-tab" href="?tab=baslangic_sorulari" {% if active_tab == 'baslangic_sorulari' %}aria-current="page"{% endif %}>Başlıklar</a>
         <a id="revizyonlar-tab" href="?tab=revizyonlar" {% if active_tab == 'revizyonlar' %}aria-current="page"{% endif %}>Revizyonlar</a>
     </details>
     <details{% if active_tab == 'tanimlar' or active_tab == 'kaynaklarim' or active_tab == 'kaydedilenler' %} open{% endif %}>

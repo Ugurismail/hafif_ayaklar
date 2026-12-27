@@ -33,7 +33,7 @@
                                 <i class="bi bi-image"></i> Görsel
                             </button>
                             <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-reference-btn me-2">
-                                (bkz:soru)
+                                (bkz:başlık)
                             </button>
                             <button type="button" class="btn btn-sm btn-outline-theme-secondary insert-ref-link-btn me-2">
                                 <i class="bi bi-box-arrow-in-up-right"></i> hede
@@ -70,7 +70,7 @@
             </div>
         </div>
         <div class="col-md-2" style="border-left: 1px solid #ccc;">
-            <h5>Başlangıç Sorularınız/başlıklarınız</h5>
+            <h5>Başlangıç Başlıklarınız</h5>
             {% if starting_questions %}
                 <ul class="list-unstyled">
                     {% for item in starting_questions %}
@@ -84,10 +84,10 @@
                     {% endfor %}
                 </ul>
             {% else %}
-                <p>Henüz başlangıç sorunuz yok.</p>
+                <p>Henüz başlangıç başlığınız yok.</p>
             {% endif %}
             <!-- "Başlangıç Sorusu Ekle" Butonu -->
-            <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç Sorusu/başlığı Ekle</a>
+            <a href="{% url 'add_starting_question' %}" class="btn btn-theme-primary mt-2 col-12">Başlangıç başlığı ekle</a>
             {% include 'core/pagination.html' with page_obj=starting_questions page_param='starting_page' %}
         </div>
     </div>

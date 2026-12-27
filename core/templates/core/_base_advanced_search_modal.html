@@ -40,8 +40,8 @@
               <div class="mb-3">
                 <label for="searchIn" class="form-label">Nerede Aransın?</label>
                 <select class="form-select" id="searchIn" name="search_in">
-                  <option value="all">Başlık (Soru) ve Yanıt</option>
-                  <option value="question" {% if search_in == 'question' %}selected{% endif %}>Sadece Sorular</option>
+                  <option value="all">Başlık ve Yanıt</option>
+                  <option value="question" {% if search_in == 'question' %}selected{% endif %}>Sadece Başlıklar</option>
                   <option value="answer" {% if search_in == 'answer' %}selected{% endif %}>Sadece Yanıtlar</option>
                 </select>
               </div>

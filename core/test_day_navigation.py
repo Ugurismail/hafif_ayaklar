@@ -169,7 +169,7 @@ class DayNavigationTests(TestCase):
                 page = html.fromstring(response.content)
                 self.assertEqual(len(page.xpath('//*[@id="questions-list"]')), 1)
                 self.assertEqual(len(page.xpath('//*[@id="followed-filter-btn"]')), 1)
-                self.assertEqual(len(page.xpath('//*[@id="questions-list"]//*[@title="Sabit soru/başlık"]')), 1)
+                self.assertEqual(len(page.xpath('//*[@id="questions-list"]//*[@title="Sabit başlık"]')), 1)
                 filtered = self.client.get(urlsplit(path).path, {'day': self.day.isoformat(), 'followed': 1})
                 self.assertEqual(list(filtered.context['all_questions_page']), [self.second])
 

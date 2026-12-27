@@ -286,6 +286,7 @@ def single_answer(request, slug, answer_id):
         'user_is_following_focused_answer': getattr(focused_answer, 'viewer_follows', False),
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
+        'can_unlink_parent': request.user.is_authenticated and any(rel.user_id == request.user.pk for rel in parent_rels),
         'focused_current_revision': focused_current_revision,
         'focused_open_suggestions': focused_open_suggestions,
         'focused_pending_contributors': focused_answer.pending_contributors,

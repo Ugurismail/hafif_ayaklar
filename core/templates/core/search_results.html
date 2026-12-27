@@ -6,7 +6,7 @@
 <div class="container mt-5 search-page" style="max-width: 700px;">
   <!-- Arama kutusu -->
   <form method="get" action="{% url 'search' %}" class="input-group mb-4">
-    <input type="text" class="form-control" name="q" placeholder="Soru/başlık, yanıt veya kullanıcı ara..." value="{{ query }}">
+    <input type="text" class="form-control" name="q" placeholder="Başlık, yanıt veya kullanıcı ara..." value="{{ query }}">
     <button class="btn btn-theme-primary" type="submit"><i class="bi bi-search"></i> Ara</button>
     <button class="btn btn-outline-theme-secondary" type="button" data-bs-toggle="modal" data-bs-target="#advancedSearchModal">
       <i class="bi bi-funnel-fill"></i>
@@ -18,7 +18,7 @@
       {% for item in results %}
         {% if item.type == "question" %}
         <li class="baslik py-3 px-3 mb-2" style="border-radius: 8px;">
-          <span class="badge bg-primary me-2">Soru/Başlık</span>
+          <span class="badge bg-primary me-2">Başlık</span>
           <a href="{% url 'question_detail' item.object.slug %}" class="fw-bold">
             {{ item.object.question_text|truncatechars:80 }}
           </a>

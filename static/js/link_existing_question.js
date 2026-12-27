@@ -22,6 +22,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let searchTimeout;
+    let pendingSearch;
+    let saving = false;
+    const hint = noResultsDiv.textContent;
     let selectedIndex = -1;
 
     // Keyboard navigation
@@ -53,55 +56,52 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Search when user types
-    searchInput.addEventListener('input', function () {
-        selectedIndex = -1;
+    function clearSearch() {
         clearTimeout(searchTimeout);
-        const query = this.value.trim();
+        pendingSearch?.abort();
+        selectedIndex = -1;
+        resultsDiv.replaceChildren();
+        noResultsDiv.textContent = hint;
+    }
 
-        if (!query || query.length < 2) {
-            resultsDiv.innerHTML = '';
-            noResultsDiv.style.display = 'none';
-            return;
-        }
-
-        searchTimeout = setTimeout(() => {
-            fetch(`/search-questions-for-linking/?q=${encodeURIComponent(query)}&parent_id=${questionId}`, {
-                headers: { 'X-Requested-With': 'XMLHttpRequest' }
-            })
-                .then(r => r.json())
-                .then(data => {
-                    resultsDiv.innerHTML = '';
-                    if (data.results && data.results.length > 0) {
-                        noResultsDiv.style.display = 'none';
-                        data.results.forEach(item => {
-                            const div = document.createElement('div');
-                            div.className = 'list-group-item list-group-item-action';
-                            div.style.cursor = 'pointer';
-                            const row = document.createElement('div');
-                            row.className = 'd-flex justify-content-between align-items-center';
-                            const title = document.createElement('span');
-                            title.textContent = item.text;
-                            const meta = document.createElement('small');
-                            meta.className = 'text-muted';
-                            meta.textContent = `${item.answer_count} yanıt`;
-                            row.appendChild(title);
-                            row.appendChild(meta);
-                            div.appendChild(row);
-                            div.dataset.questionId = item.id;
-                            div.addEventListener('click', () => linkQuestion(item.id, item.text));
-                            resultsDiv.appendChild(div);
-                        });
-                    } else {
-                        noResultsDiv.style.display = 'block';
-                    }
-                })
-                .catch(err => console.error('Arama hatası:', err));
-        }, 300);
+    modal.addEventListener('shown.bs.modal', () => searchInput.focus());
+    searchInput.addEventListener('input', () => {
+        clearSearch();
+        const query = searchInput.value.trim();
+        if (query.length < 2) return;
+        noResultsDiv.textContent = 'Aranıyor…';
+        searchTimeout = setTimeout(async () => {
+            const controller = pendingSearch = new AbortController();
+            try {
+                const params = new URLSearchParams({q: query, parent_id: questionId});
+                const response = await fetch('/search-questions-for-linking/?' + params, {
+                    signal: controller.signal,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!response.ok) throw new Error('search');
+                const {results} = await response.json();
+                if (controller.signal.aborted) return;
+                noResultsDiv.textContent = results.length ? 'Bağlamak için bir üst başlık seç.' : 'Eşleşen başlık yok.';
+                for (const item of results) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'list-group-item list-group-item-action';
+                    const title = document.createElement('span');
+                    title.textContent = item.text;
+                    const meta = document.createElement('small');
+                    meta.textContent = item.answer_count + ' yanıt';
+                    button.append(title, meta);
+                    button.addEventListener('click', () => linkQuestion(item.id));
+                    resultsDiv.appendChild(button);
+                }
+            } catch (error) {
+                if (!controller.signal.aborted) noResultsDiv.textContent = 'Arama yapılamadı. Tekrar deneyin.';
+            }
+        }, 250);
     });
 
-    // Link selected question
-    function linkQuestion(subquestionId, subquestionText) {
+    function linkQuestion(subquestionId) {
+        if (saving) return;
         // Get CSRF token
         const csrfElement = document.querySelector('[name=csrfmiddlewaretoken]');
         if (!csrfElement) {
@@ -110,6 +110,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
         const csrftoken = csrfElement.value;
+        saving = true;
 
         fetch(`/${questionSlug}/add-as-subquestion/`, {
             method: 'POST',
@@ -127,17 +128,19 @@ document.addEventListener('DOMContentLoaded', function () {
                     showMessage(data.message, 'success');
                     // Close modal
                     const modalInstance = bootstrap.Modal.getInstance(modal);
-                    modalInstance.hide();
+                    modalInstance?.hide();
                     // Clear search
                     searchInput.value = '';
                     resultsDiv.innerHTML = '';
                     // Reload page to show new subquestion
                     setTimeout(() => location.reload(), 1000);
                 } else {
+                    saving = false;
                     showMessage(data.error || 'Bir hata oluştu', 'danger');
                 }
             })
             .catch(err => {
+                saving = false;
                 console.error('Bağlama hatası:', err);
                 showMessage('Bağlantı eklenirken bir hata oluştu', 'danger');
             });
@@ -161,7 +164,54 @@ document.addEventListener('DOMContentLoaded', function () {
     // Clear search when modal is closed
     modal.addEventListener('hidden.bs.modal', function () {
         searchInput.value = '';
-        resultsDiv.innerHTML = '';
-        noResultsDiv.style.display = 'none';
+        clearSearch();
     });
+});
+
+// Ask for confirmation inside the active dialog to avoid stacking modal backdrops.
+document.addEventListener('DOMContentLoaded', () => {
+    for (const dialog of document.querySelectorAll('#parentQuestionsModal, #unlinkParentsModal')) {
+        const panel = dialog.querySelector('.topic-confirm');
+        const body = dialog.querySelector('.modal-body');
+        const confirm = panel.querySelector('[data-confirm]');
+        const cancel = panel.querySelector('[data-cancel]');
+        const message = panel.querySelector('p');
+        let selected;
+        function restore() {
+            body.hidden = false;
+            panel.hidden = true;
+            if (dialog.classList.contains('show')) selected?.focus();
+            selected = null;
+        }
+        dialog.addEventListener('click', event => {
+            const trigger = event.target.closest('[data-unlink-url]');
+            if (!trigger) return;
+            event.preventDefault();
+            selected = trigger;
+            message.textContent = '“' + trigger.dataset.parentTitle + '” ile bağlantı kaldırılsın mı? İki başlık da kalacak.';
+            body.hidden = true;
+            panel.hidden = false;
+            cancel.focus();
+        });
+        cancel.addEventListener('click', restore);
+        dialog.addEventListener('hidden.bs.modal', restore);
+        confirm.addEventListener('click', async () => {
+            if (!selected || confirm.disabled) return;
+            const trigger = selected;
+            confirm.disabled = cancel.disabled = true;
+            try {
+                const response = await fetch(trigger.dataset.unlinkUrl, {
+                    method: 'POST',
+                    headers: {'X-CSRFToken': document.querySelector('meta[name="csrf-token"]').content}
+                });
+                const data = await response.json();
+                if (data.success) location.reload();
+                else if (selected === trigger) message.textContent = data.error || 'Bağlantı kaldırılamadı.';
+            } catch (error) {
+                if (selected === trigger) message.textContent = 'Bağlantı kaldırılamadı. Tekrar deneyin.';
+            } finally {
+                confirm.disabled = cancel.disabled = false;
+            }
+        });
+    }
 });
