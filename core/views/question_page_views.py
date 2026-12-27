@@ -122,8 +122,7 @@ def question_detail(request, slug):
     for rel in parent_rels:
         parents_map[rel.parent].append(rel.user)
 
-    has_parent = request.user.is_authenticated and any(rel.user_id == request.user.pk for rel in parent_rels)
-    is_on_map = has_parent or question.is_start
+    can_unlink_parent = request.user.is_authenticated and any(rel.user_id == request.user.pk for rel in parent_rels)
     parents_list = [
         {'question': parent, 'added_by_users': users}
         for parent, users in parents_map.items()
@@ -142,12 +141,12 @@ def question_detail(request, slug):
         'followed': followed,
         'filter_username': username,
         'filter_keyword': keyword,
-        'is_on_map': is_on_map,
+        'is_on_map': question.is_start or bool(parents_list or subquestions_list),
         'user_is_following_question': getattr(question, 'viewer_follows', False),
         'followed_answer_ids': followed_answer_ids,
         'subquestions_list': subquestions_list,
         'parents_list': parents_list,
-        'can_unlink_parent': has_parent,
+        'can_unlink_parent': can_unlink_parent,
         **editor_context(request, question),
     }
     request.page_render_start = time.perf_counter()

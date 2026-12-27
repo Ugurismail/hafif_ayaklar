@@ -121,7 +121,7 @@
                 {% if is_on_map %}
                   <a href="{% url 'question_map' %}?question_id={{ question.id }}" 
                      class="ms-2 text-secondary topic-small-icon"
-                     title="Haritada Gör">
+                     title="Haritada Gör" aria-label="Haritada Gör">
                     <i class="bi bi-geo-alt-fill"></i>
                   </a>
                 {% endif %}

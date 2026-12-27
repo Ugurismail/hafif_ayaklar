@@ -280,7 +280,7 @@ def single_answer(request, slug, answer_id):
         **card_context,
         'form': form,
         **left_context,
-        'is_on_map': bool(parents_list) or question.is_start,
+        'is_on_map': question.is_start or bool(parents_list or subquestions_list),
         'user_is_following_question': getattr(question, 'viewer_follows', False),
         **editor_context(request, question),
         'user_is_following_focused_answer': getattr(focused_answer, 'viewer_follows', False),

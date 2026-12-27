@@ -3,7 +3,7 @@ from django.test import TestCase
 from django.urls import reverse
 from lxml import html
 
-from .models import Answer, Question, QuestionRelationship
+from .models import Answer, Question, QuestionRelationship, StartingQuestion
 
 
 class TopicToolsTests(TestCase):
@@ -67,3 +67,25 @@ class TopicToolsTests(TestCase):
         self.assertContains(response, 'Uzak diyarlar')
         self.assertNotContains(response, 'id="myAnswersCheck"')
         self.assertNotContains(response, 'class="topic-tools"')
+
+    def assert_map_icon(self, topic, answer, expected):
+        url = reverse('question_map') + f'?question_id={topic.pk}'
+        for page in (reverse('question_detail', args=[topic.slug]),
+                     reverse('single_answer', args=[topic.slug, answer.pk])):
+            with self.subTest(page=page, expected=expected):
+                dom = html.fromstring(self.client.get(page).content.decode())
+                self.assertEqual(dom.xpath('//h1//a[@title="Haritada Gör"]/@href'), [url] if expected else [])
+                self.assertFalse(dom.xpath('//button[@aria-label="Üst başlıktan ayır"]'))
+
+    def test_map_membership_is_public_but_link_ownership_is_not_shared(self):
+        self.assert_map_icon(self.topic, self.answer, False)
+        parent_answer = Answer.objects.create(question=self.parent, user=self.author, answer_text='Yol')
+        QuestionRelationship.objects.create(user=self.author, child=self.topic, parent=self.parent)
+        self.assert_map_icon(self.topic, self.answer, True)
+        self.assert_map_icon(self.parent, parent_answer, True)
+        self.client.logout()
+        self.assert_map_icon(self.topic, self.answer, True)
+
+    def test_standalone_starting_topic_keeps_map_icon(self):
+        StartingQuestion.objects.create(question=self.topic, user=self.author)
+        self.assert_map_icon(self.topic, self.answer, True)
