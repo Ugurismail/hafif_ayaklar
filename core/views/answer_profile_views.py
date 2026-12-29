@@ -8,6 +8,7 @@ from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils.timezone import localtime
 
 from ..models import Answer, QuestionRelationship, StartingQuestion
 
@@ -61,7 +62,7 @@ def serialize_answer_for_selector(answer):
             'question_detail',
             args=[answer.question.slug],
         ),
-        'created_at': answer.created_at.strftime("%d %b %Y %H:%M"),
+        'created_at': localtime(answer.created_at).strftime("%d.%m.%Y %H:%M"),
         'created_at_iso': answer.created_at.isoformat(),
     }
 

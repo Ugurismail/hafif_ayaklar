@@ -43,7 +43,7 @@
                                     <a href="{% url 'user_profile' item.user.username %}" class="text-decoration-none" onclick="event.stopPropagation();">
                                         @{{ item.user.username }}
                                     </a>
-                                    • {{ item.created_at|date:"d M Y, H:i" }}
+                                    • {{ item.created_at|date:"d.m.Y H:i" }}
                                 </div>
                             </div>
                         </div>

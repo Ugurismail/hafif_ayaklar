@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -32,6 +33,19 @@ class ContentPagePerformanceTests(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         self.client.force_login(self.user)
+
+    def test_entry_dates_use_istanbul_day_first_across_year_boundary(self):
+        Answer.objects.filter(pk=self.entry.pk).update(
+            created_at=datetime(2025, 12, 31, 20, 45, tzinfo=timezone.utc),
+            updated_at=datetime(2025, 12, 31, 21, 15, tzinfo=timezone.utc),
+        )
+        for url in ['/', reverse('question_detail', args=[self.topic.slug]),
+                    reverse('single_answer', args=[self.topic.slug, self.entry.pk]), self.profile]:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertContains(response, '31.12.2025 23:45')
+                if url != self.profile:
+                    self.assertContains(response, '01.01.2026 00:15')
 
     def test_cached_long_card_skips_truncation(self):
         self.entry.answer_text = 'uzun ' * 300

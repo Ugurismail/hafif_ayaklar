@@ -200,12 +200,12 @@
                             <small class="text-muted me-2 d-inline-flex align-items-center justify-content-end gap-2 flex-wrap">
                                 <span class="answer-revision-badge">v.{{ focused_current_revision.revision_no }}</span>
                                 <a href="{% if user.is_authenticated %}{% url 'user_profile' focused_answer.user.username %}{% else %}{% url 'public_author' focused_answer.user_id %}{% endif %}">{{ focused_answer.user.username }}</a>
-                                | {{ focused_answer.created_at|date:"Y-m-d H:i" }}
+                                | {{ focused_answer.created_at|date:"d.m.Y H:i" }}
                                 {% if focused_answer.updated_at|date:"Y-m-d H:i:s" > focused_answer.created_at|date:"Y-m-d H:i:s" %}
                                     {% if focused_answer.updated_at|date:"Y-m-d" == focused_answer.created_at|date:"Y-m-d" %}
                                         ~ {{ focused_answer.updated_at|date:"H:i" }}
                                     {% else %}
-                                        ~ {{ focused_answer.updated_at|date:"Y-m-d H:i" }}
+                                        ~ {{ focused_answer.updated_at|date:"d.m.Y H:i" }}
                                     {% endif %}
                                 {% endif %}
                             </small>

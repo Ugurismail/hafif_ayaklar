@@ -61,12 +61,12 @@
             <div class="text-end">
                 <small class="text-muted me-2">
                     <a href="{% if user.is_authenticated %}{% url 'user_profile' answer.user.username %}{% else %}{% url 'public_author' answer.user_id %}{% endif %}">{{ answer.user.username }}</a>
-                    | {{ answer.created_at|date:"Y-m-d H:i" }}
+                    | {{ answer.created_at|date:"d.m.Y H:i" }}
                     {% if answer.updated_at|date:"Y-m-d H:i:s" > answer.created_at|date:"Y-m-d H:i:s" %}
                         {% if answer.updated_at|date:"Y-m-d" == answer.created_at|date:"Y-m-d" %}
                             ~ {{ answer.updated_at|date:"H:i" }}
                         {% else %}
-                            ~ {{ answer.updated_at|date:"Y-m-d H:i" }}
+                            ~ {{ answer.updated_at|date:"d.m.Y H:i" }}
                         {% endif %}
                     {% endif %}
                 </small>

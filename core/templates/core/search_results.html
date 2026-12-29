@@ -44,7 +44,7 @@
           <div class="text-muted small mt-1">
             <i class="bi bi-person"></i>
             <a href="{% url 'user_profile' item.object.user.username %}">{{ item.object.user.username }}</a>
-            &bull; {{ item.object.created_at|date:"d M Y, H:i" }}
+            &bull; {{ item.object.created_at|date:"d.m.Y H:i" }}
           </div>
         </li>
         {% endif %}

@@ -8,7 +8,7 @@
             <a href="{% url 'single_answer' answer.question.slug answer.id %}" class="fw-bold text-decoration-none question-title">
               {{ answer.question.question_text }}
             </a>
-            <span class="text-muted ms-2 small answer-date">({{ answer.created_at|date:"d M Y H:i" }})</span>
+            <span class="text-muted ms-2 small answer-date">({{ answer.created_at|date:"d.m.Y H:i" }})</span>
           </div>
           {% if answer.user_id == request.user.pk %}
             {% include 'core/_entry_book_action.html' with entry=answer %}
